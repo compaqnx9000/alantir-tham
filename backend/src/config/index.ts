@@ -7,4 +7,5 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL || 'postgres://sa:sa123@localhost:5432/sa',
   jwtSecret: process.env.JWT_SECRET || 'dev-secret-change-in-production',
   jwtExpiresIn: '24h',
+  aiServiceUrl: process.env.AI_SERVICE_URL || 'http://localhost:5000',
 };

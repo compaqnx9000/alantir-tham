@@ -7,6 +7,7 @@ import tracksRouter from '../modules/tracks/tracks.controller';
 import satellitesRouter from '../modules/satellites/satellites.controller';
 import alertsRouter from '../modules/alerts/alerts.controller';
 import alertRulesRouter from '../modules/alerts/alert-rules.controller';
+import aiRouter from '../modules/ai/ai.controller';
 import ingestRouter from '../modules/ingest/ingest.controller';
 
 const router = Router();
@@ -18,6 +19,7 @@ router.use('/tracks', tracksRouter);
 router.use('/satellites', satellitesRouter);
 router.use('/alerts', alertsRouter);
 router.use('/alert-rules', alertRulesRouter);
+router.use('/ai', aiRouter);
 router.use('/ingest', ingestRouter);
 
 export default router;
