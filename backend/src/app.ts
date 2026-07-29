@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import http from 'http';
 import routes from './routes';
 import { attachWebSocket } from './modules/websocket/websocket.service';
+import { startSatelliteBroadcast } from './modules/satellites/satellites.service';
 
 dotenv.config();
 
@@ -23,4 +24,5 @@ attachWebSocket(server);
 
 server.listen(PORT, () => {
   console.log(`Backend listening on port ${PORT} (HTTP + WebSocket)`);
+  startSatelliteBroadcast(5000);
 });
