@@ -8,3 +8,5 @@ coverage
 *.tsbuildinfo
 frontend/public/Assets
 frontend/public/Widgets
+frontend/public/Workers
+frontend/public/ThirdParty
