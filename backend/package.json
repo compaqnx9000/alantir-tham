@@ -16,7 +16,9 @@
     "bcryptjs": "^2.4.3",
     "jsonwebtoken": "^9.0.0",
     "ws": "^8.14.0",
-    "satellite.js": "^5.0.0"
+    "satellite.js": "^5.0.0",
+    "axios": "^1.6.0",
+    "prom-client": "^15.0.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.0",
