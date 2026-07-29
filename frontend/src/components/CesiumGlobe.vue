@@ -17,12 +17,15 @@ onMounted(() => {
     (Cesium as any).Ion.defaultAccessToken = token;
   }
 
-  // Use Cesium Ion world imagery when token is provided; otherwise fall back to built-in Natural Earth II
-  const imageryProvider = token
-    ? (Cesium as any).createWorldImagery()
-    : new (Cesium as any).TileMapServiceImageryProvider({
-        url: (Cesium as any).buildModuleUrl('Assets/Textures/NaturalEarthII'),
-      });
+  // Cesium >= 1.104 uses baseLayer with async providers.
+  // Use Ion world imagery when a token is provided, otherwise the bundled Natural Earth II tiles.
+  const baseLayer = (Cesium as any).ImageryLayer.fromProviderAsync(
+    token
+      ? (Cesium as any).createWorldImageryAsync()
+      : (Cesium as any).TileMapServiceImageryProvider.fromUrl(
+          (Cesium as any).buildModuleUrl('Assets/Textures/NaturalEarthII')
+        )
+  );
 
   viewer = new (Cesium as any).Viewer(container.value!, {
     shouldAnimate: true,
@@ -33,7 +36,7 @@ onMounted(() => {
     navigationHelpButton: false,
     animation: false,
     timeline: false,
-    imageryProvider,
+    baseLayer,
   });
 
   // 默认视角：中国上空
