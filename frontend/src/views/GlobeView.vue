@@ -14,6 +14,7 @@
       <SensorLayer v-if="viewer" :viewer="viewer" />
       <AreaLayer v-if="viewer" :viewer="viewer" />
       <TrackLayer v-if="viewer" :viewer="viewer" />
+      <SatelliteLayer v-if="viewer" :viewer="viewer" />
     </main>
   </div>
 </template>
@@ -24,11 +25,12 @@ import CesiumGlobe from '@/components/CesiumGlobe.vue';
 import SensorLayer from '@/components/SensorLayer.vue';
 import AreaLayer from '@/components/AreaLayer.vue';
 import TrackLayer from '@/components/TrackLayer.vue';
+import SatelliteLayer from '@/components/SatelliteLayer.vue';
 import TrackList from '@/components/TrackList.vue';
 
 const viewer = ref<any>(null);
 const statusText = computed(() =>
-  viewer.value ? 'Sprint 5 目标跟踪已就绪' : 'Sprint 5 正在加载目标跟踪...'
+  viewer.value ? 'Sprint 6 卫星轨迹已就绪' : 'Sprint 6 正在加载卫星轨迹...'
 );
 
 function onViewerReady(v: any) {
