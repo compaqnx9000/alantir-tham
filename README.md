@@ -23,6 +23,11 @@ docker-compose up -d
 ```bash
 psql -h localhost -U sa -d sa -f database/migrations/001_create_users_and_roles.sql
 psql -h localhost -U sa -d sa -f database/migrations/002_seed_roles_and_admin.sql
+psql -h localhost -U sa -d sa -f database/migrations/003_create_entities_and_areas.sql
+psql -h localhost -U sa -d sa -f database/migrations/004_create_time_series.sql
+psql -h localhost -U sa -d sa -f database/migrations/005_create_events_and_alerts.sql
+psql -h localhost -U sa -d sa -f database/migrations/006_seed_sprint2.sql
+psql -h localhost -U sa -d sa -f database/migrations/007_create_views.sql
 ```
 
 ### 3. 启动后端
@@ -37,6 +42,8 @@ npm run dev
 
 ```bash
 cd frontend
+cp .env.example .env
+# 在 .env 中填入你的 Cesium ion token（可选，用于高质量影像）
 npm install
 npm run dev
 ```
