@@ -5,7 +5,7 @@
       <nav>
         <div class="nav-item active" @click="router.push('/')">首页</div>
         <div class="nav-item" @click="router.push('/globe')">三维地球</div>
-        <div class="nav-item" @click="router.push('/globe')">目标跟踪</div>
+        <div class="nav-item" @click="router.push('/iot')">IoT 数据</div>
         <div class="nav-item">告警中心</div>
       </nav>
     </aside>
