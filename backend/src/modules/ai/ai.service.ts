@@ -8,3 +8,12 @@ export async function askQuestion(question: string, token: string) {
   });
   return data;
 }
+
+export async function analyze(type: string, token: string, question = '') {
+  const { data } = await axios.post(`${config.aiServiceUrl}/ai/analyze`, {
+    type,
+    token,
+    question,
+  });
+  return data;
+}

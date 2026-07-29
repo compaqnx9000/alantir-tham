@@ -10,3 +10,9 @@ export interface AskResult {
   type: string;
   context: any;
 }
+
+export interface AnalyzeResult {
+  result: string;
+  type: string;
+  context: any;
+}

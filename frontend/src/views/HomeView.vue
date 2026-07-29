@@ -9,6 +9,7 @@
         <div class="nav-item" @click="router.push('/areas')">区域管理</div>
         <div class="nav-item" @click="router.push('/alerts')">告警中心</div>
         <div class="nav-item" @click="router.push('/ai')">AI 助手</div>
+        <div class="nav-item" @click="router.push('/ai-analysis')">AI 分析</div>
       </nav>
     </aside>
     <main class="main">
