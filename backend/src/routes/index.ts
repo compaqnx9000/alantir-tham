@@ -3,6 +3,7 @@ import authRouter from '../modules/auth/auth.controller';
 import sensorsRouter from '../modules/sensors/sensors.controller';
 import areasRouter from '../modules/areas/areas.controller';
 import iotRouter from '../modules/iot/iot.controller';
+import tracksRouter from '../modules/tracks/tracks.controller';
 import ingestRouter from '../modules/ingest/ingest.controller';
 
 const router = Router();
@@ -10,6 +11,7 @@ router.use('/auth', authRouter);
 router.use('/sensors', sensorsRouter);
 router.use('/areas', areasRouter);
 router.use('/iot', iotRouter);
+router.use('/tracks', tracksRouter);
 router.use('/ingest', ingestRouter);
 
 export default router;
