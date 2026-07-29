@@ -1,7 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import http from 'http';
 import routes from './routes';
+import { attachWebSocket } from './modules/websocket/websocket.service';
 
 dotenv.config();
 
@@ -16,6 +18,9 @@ app.get('/health', (req, res) => {
 });
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 4000;
-app.listen(PORT, () => {
-  console.log(`Backend listening on port ${PORT}`);
+const server = http.createServer(app);
+attachWebSocket(server);
+
+server.listen(PORT, () => {
+  console.log(`Backend listening on port ${PORT} (HTTP + WebSocket)`);
 });
