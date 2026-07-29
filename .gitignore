@@ -6,3 +6,5 @@ dist
 coverage
 .vscode
 *.tsbuildinfo
+frontend/public/Assets
+frontend/public/Widgets
