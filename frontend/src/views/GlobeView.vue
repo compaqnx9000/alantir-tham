@@ -7,11 +7,13 @@
         <div class="nav-item active">三维地球</div>
       </nav>
       <p class="hint">{{ statusText }}</p>
+      <TrackList />
     </aside>
     <main class="globe-container">
       <CesiumGlobe @ready="onViewerReady" />
       <SensorLayer v-if="viewer" :viewer="viewer" />
       <AreaLayer v-if="viewer" :viewer="viewer" />
+      <TrackLayer v-if="viewer" :viewer="viewer" />
     </main>
   </div>
 </template>
@@ -21,10 +23,12 @@ import { ref, computed } from 'vue';
 import CesiumGlobe from '@/components/CesiumGlobe.vue';
 import SensorLayer from '@/components/SensorLayer.vue';
 import AreaLayer from '@/components/AreaLayer.vue';
+import TrackLayer from '@/components/TrackLayer.vue';
+import TrackList from '@/components/TrackList.vue';
 
 const viewer = ref<any>(null);
 const statusText = computed(() =>
-  viewer.value ? 'Sprint 3 三维地球已就绪' : 'Sprint 3 正在加载三维地球...'
+  viewer.value ? 'Sprint 5 目标跟踪已就绪' : 'Sprint 5 正在加载目标跟踪...'
 );
 
 function onViewerReady(v: any) {
