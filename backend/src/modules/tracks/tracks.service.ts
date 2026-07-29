@@ -76,13 +76,16 @@ export async function processDetection(input: {
       trackId = newTrack.rows[0].id;
     }
 
-    await client.query(
+    const pointRes = await client.query(
       `INSERT INTO track_points
        (track_id, timestamp, geom, altitude, speed, heading, sensor_id, confidence)
        VALUES
        ($1, COALESCE($2, NOW()),
         ST_SetSRID(ST_MakePoint($3, $4), 4326),
-        $5, $6, $7, $8, $9)`,
+        $5, $6, $7, $8, $9)
+       RETURNING id, track_id, timestamp,
+                 ST_X(geom) AS lon, ST_Y(geom) AS lat,
+                 altitude, speed, heading, sensor_id, confidence`,
       [
         trackId,
         input.timestamp || null,
@@ -105,7 +108,8 @@ export async function processDetection(input: {
     );
 
     await client.query('COMMIT');
-    return await getTrackSummaryById(trackId);
+    const track = await getTrackSummaryById(trackId);
+    return { track, point: pointRes.rows[0] };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

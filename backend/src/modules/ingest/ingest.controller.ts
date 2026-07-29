@@ -1,6 +1,7 @@
 import { Request, Response, Router } from 'express';
 import { insertIotData } from '../iot/iot.service';
 import { processDetection } from '../tracks/tracks.service';
+import { evaluateIotData, evaluateTrackPoint } from '../alerts/alert-engine.service';
 import { broadcast } from '../websocket/websocket.service';
 
 const router = Router();
@@ -20,6 +21,7 @@ router.post('/iot', async (req: Request, res: Response) => {
       value_json,
     });
 
+    evaluateIotData(data);
     broadcast('iot:data', data);
     res.status(201).json(data);
   } catch (err: any) {
@@ -33,7 +35,7 @@ router.post('/detection', async (req: Request, res: Response) => {
     if (!sensor_id || lon == null || lat == null) {
       return res.status(400).json({ message: 'sensor_id, lon and lat are required' });
     }
-    const track = await processDetection({
+    const { track, point } = await processDetection({
       platform_id,
       sensor_id,
       timestamp,
@@ -44,7 +46,10 @@ router.post('/detection', async (req: Request, res: Response) => {
       heading,
       confidence,
     });
-    broadcast('track:update', track);
+    if (track) {
+      evaluateTrackPoint(track, point);
+      broadcast('track:update', track);
+    }
     res.status(201).json(track);
   } catch (err: any) {
     res.status(500).json({ message: err.message });
