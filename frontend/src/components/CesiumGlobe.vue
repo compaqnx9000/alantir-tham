@@ -9,6 +9,8 @@ import * as Cesium from 'cesium';
 const container = ref<HTMLDivElement>();
 let viewer: any = null;
 
+const emit = defineEmits<{ (e: 'ready', viewer: any): void }>();
+
 onMounted(() => {
   const token = import.meta.env.VITE_CESIUM_ION_TOKEN;
   if (token) {
@@ -30,6 +32,8 @@ onMounted(() => {
   viewer.camera.flyTo({
     destination: (Cesium as any).Cartesian3.fromDegrees(116.397, 39.916, 2000000),
   });
+
+  emit('ready', viewer);
 });
 
 onUnmounted(() => {

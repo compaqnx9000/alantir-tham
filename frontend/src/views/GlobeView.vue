@@ -6,16 +6,30 @@
         <div class="nav-item" @click="$router.push('/')">首页</div>
         <div class="nav-item active">三维地球</div>
       </nav>
-      <p class="hint">Sprint 3 正在加载三维地球...</p>
+      <p class="hint">{{ statusText }}</p>
     </aside>
     <main class="globe-container">
-      <CesiumGlobe />
+      <CesiumGlobe @ready="onViewerReady" />
+      <SensorLayer v-if="viewer" :viewer="viewer" />
+      <AreaLayer v-if="viewer" :viewer="viewer" />
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref, computed } from 'vue';
 import CesiumGlobe from '@/components/CesiumGlobe.vue';
+import SensorLayer from '@/components/SensorLayer.vue';
+import AreaLayer from '@/components/AreaLayer.vue';
+
+const viewer = ref<any>(null);
+const statusText = computed(() =>
+  viewer.value ? 'Sprint 3 三维地球已就绪' : 'Sprint 3 正在加载三维地球...'
+);
+
+function onViewerReady(v: any) {
+  viewer.value = v;
+}
 </script>
 
 <style scoped>
