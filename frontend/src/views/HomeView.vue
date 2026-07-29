@@ -10,6 +10,7 @@
         <div class="nav-item" @click="router.push('/alerts')">告警中心</div>
         <div class="nav-item" @click="router.push('/ai')">AI 助手</div>
         <div class="nav-item" @click="router.push('/ai-analysis')">AI 分析</div>
+        <div class="nav-item" @click="router.push('/graph')">关联图谱</div>
       </nav>
     </aside>
     <main class="main">

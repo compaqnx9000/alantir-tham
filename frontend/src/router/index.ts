@@ -8,6 +8,7 @@ import AreaManager from '@/views/AreaManager.vue';
 import AlertCenter from '@/views/AlertCenter.vue';
 import AIAssistant from '@/views/AIAssistant.vue';
 import AIAnalysis from '@/views/AIAnalysis.vue';
+import GraphView from '@/views/GraphView.vue';
 
 const routes = [
   { path: '/login', name: 'Login', component: LoginView, meta: { public: true } },
@@ -18,6 +19,7 @@ const routes = [
   { path: '/alerts', name: 'Alerts', component: AlertCenter, meta: { public: false } },
   { path: '/ai', name: 'AI', component: AIAssistant, meta: { public: false } },
   { path: '/ai-analysis', name: 'AIAnalysis', component: AIAnalysis, meta: { public: false } },
+  { path: '/graph', name: 'Graph', component: GraphView, meta: { public: false } },
 ];
 
 const router = createRouter({
