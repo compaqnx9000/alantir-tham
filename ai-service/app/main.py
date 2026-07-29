@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import ask
+from app.routers import ask, analyze
 import dotenv
 
 dotenv.load_dotenv()
@@ -16,6 +16,7 @@ app.add_middleware(
 )
 
 app.include_router(ask.router, prefix="/ai")
+app.include_router(analyze.router, prefix="/ai")
 
 
 @app.get("/health")
