@@ -17,6 +17,11 @@ onMounted(() => {
     (Cesium as any).Ion.defaultAccessToken = token;
   }
 
+  // Use built-in Natural Earth II imagery to avoid Cesium Ion / Bing failures
+  const imageryProvider = new (Cesium as any).TileMapServiceImageryProvider({
+    url: (Cesium as any).buildModuleUrl('Assets/Textures/NaturalEarthII'),
+  });
+
   viewer = new (Cesium as any).Viewer(container.value!, {
     shouldAnimate: true,
     baseLayerPicker: false,
@@ -26,6 +31,7 @@ onMounted(() => {
     navigationHelpButton: false,
     animation: false,
     timeline: false,
+    imageryProvider,
   });
 
   // 默认视角：中国上空
