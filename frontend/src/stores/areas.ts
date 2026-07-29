@@ -17,5 +17,21 @@ export const useAreasStore = defineStore('areas', () => {
     }
   }
 
-  return { areas, loading, fetchAreas };
+  async function createArea(payload: {
+    name: string;
+    type: string;
+    coordinates: number[][];
+    attributes?: Record<string, any>;
+  }) {
+    const { data } = await areasApi.createArea(payload);
+    areas.value.unshift(data);
+    return data;
+  }
+
+  async function removeArea(id: string) {
+    await areasApi.deleteArea(id);
+    areas.value = areas.value.filter((a) => a.id !== id);
+  }
+
+  return { areas, loading, fetchAreas, createArea, removeArea };
 });

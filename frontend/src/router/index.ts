@@ -4,12 +4,14 @@ import LoginView from '@/views/LoginView.vue';
 import HomeView from '@/views/HomeView.vue';
 import GlobeView from '@/views/GlobeView.vue';
 import IoTDashboard from '@/views/IoTDashboard.vue';
+import AreaManager from '@/views/AreaManager.vue';
 
 const routes = [
   { path: '/login', name: 'Login', component: LoginView, meta: { public: true } },
   { path: '/', name: 'Home', component: HomeView, meta: { public: false } },
   { path: '/globe', name: 'Globe', component: GlobeView, meta: { public: false } },
   { path: '/iot', name: 'IoT', component: IoTDashboard, meta: { public: false } },
+  { path: '/areas', name: 'Areas', component: AreaManager, meta: { public: false } },
 ];
 
 const router = createRouter({
