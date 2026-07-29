@@ -32,8 +32,13 @@ onMounted(() => {
     navigationHelpButton: false,
     animation: false,
     timeline: false,
-    baseLayer,
+    baseLayer: false,
   });
+  viewer.scene.globe.baseColor = (Cesium as any).Color.fromCssColorString('#163f70');
+  viewer.scene.globe.showGroundAtmosphere = false;
+  viewer.scene.skyAtmosphere.show = false;
+  viewer.scene.skyBox = undefined;
+  viewer.scene.backgroundColor = (Cesium as any).Color.fromCssColorString('#020814');
 
   // 默认视角：中国上空
   viewer.camera.flyTo({
