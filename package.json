@@ -1,0 +1,14 @@
+{
+  "name": "situation-awareness",
+  "version": "0.0.1",
+  "private": true,
+  "description": "态势感知指挥决策平台",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run dev"
+  }
+}
