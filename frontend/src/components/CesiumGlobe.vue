@@ -17,13 +17,6 @@ onMounted(() => {
     (Cesium as any).Ion.defaultAccessToken = token;
   }
 
-  // Natural Earth II is bundled with Cesium and remains available when external imagery is blocked.
-  const baseLayer = (Cesium as any).ImageryLayer.fromProviderAsync(
-    (Cesium as any).TileMapServiceImageryProvider.fromUrl(
-      (Cesium as any).buildModuleUrl('Assets/Textures/NaturalEarthII')
-    )
-  );
-
   viewer = new (Cesium as any).Viewer(container.value!, {
     shouldAnimate: true,
     baseLayerPicker: false,
@@ -33,8 +26,10 @@ onMounted(() => {
     navigationHelpButton: false,
     animation: false,
     timeline: false,
-    baseLayer,
+    baseLayer: false,
   });
+  viewer.scene.globe.baseColor = (Cesium as any).Color.fromCssColorString('#163f70');
+  viewer.scene.backgroundColor = (Cesium as any).Color.fromCssColorString('#020814');
 
   // 默认视角：中国上空
   viewer.camera.flyTo({
