@@ -17,14 +17,11 @@ onMounted(() => {
     (Cesium as any).Ion.defaultAccessToken = token;
   }
 
-  // Cesium >= 1.104 uses baseLayer with async providers.
-  // Use Ion world imagery when a token is provided, otherwise the bundled Natural Earth II tiles.
+  // Natural Earth II is bundled with Cesium and remains available when external imagery is blocked.
   const baseLayer = (Cesium as any).ImageryLayer.fromProviderAsync(
-    token
-      ? (Cesium as any).createWorldImageryAsync()
-      : (Cesium as any).TileMapServiceImageryProvider.fromUrl(
-          (Cesium as any).buildModuleUrl('Assets/Textures/NaturalEarthII')
-        )
+    (Cesium as any).TileMapServiceImageryProvider.fromUrl(
+      (Cesium as any).buildModuleUrl('Assets/Textures/NaturalEarthII')
+    )
   );
 
   viewer = new (Cesium as any).Viewer(container.value!, {
