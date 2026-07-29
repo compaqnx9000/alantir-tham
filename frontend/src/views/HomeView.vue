@@ -3,9 +3,9 @@
     <aside class="sidebar">
       <div class="brand">态势感知平台</div>
       <nav>
-        <div class="nav-item active">首页</div>
-        <div class="nav-item">三维地球</div>
-        <div class="nav-item">目标跟踪</div>
+        <div class="nav-item active" @click="router.push('/')">首页</div>
+        <div class="nav-item" @click="router.push('/globe')">三维地球</div>
+        <div class="nav-item" @click="router.push('/globe')">目标跟踪</div>
         <div class="nav-item">告警中心</div>
       </nav>
     </aside>
@@ -16,8 +16,10 @@
         <button @click="handleLogout">退出</button>
       </header>
       <div class="content">
-        <h1>Sprint 1 完成：认证与权限</h1>
+        <h1>Sprint 1 & 2 & 3 已完成</h1>
+        <p>认证与权限 / 数据库与 PostGIS / 三维地球基础</p>
         <p>当前用户权限：{{ auth.user?.permissions.join(', ') }}</p>
+        <button class="primary" @click="router.push('/globe')">进入三维地球</button>
       </div>
     </main>
   </div>
@@ -83,5 +85,15 @@ function handleLogout() {
 .content {
   flex: 1;
   padding: 2rem;
+}
+.primary {
+  margin-top: 1rem;
+  padding: 0.75rem 1.5rem;
+  background: #1890ff;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 1rem;
 }
 </style>
