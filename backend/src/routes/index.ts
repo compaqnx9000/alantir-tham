@@ -10,6 +10,10 @@ import alertRulesRouter from '../modules/alerts/alert-rules.controller';
 import aiRouter from '../modules/ai/ai.controller';
 import graphRouter from '../modules/graph/graph.controller';
 import ingestRouter from '../modules/ingest/ingest.controller';
+import simulationRouter from '../modules/simulation/simulation.controller';
+import ontologyRouter from '../modules/ontology/ontology.controller';
+import tasksRouter from '../modules/tasks/tasks.controller';
+import investigationsRouter from '../modules/investigations/investigations.controller';
 
 const router = Router();
 router.use('/auth', authRouter);
@@ -23,5 +27,9 @@ router.use('/alert-rules', alertRulesRouter);
 router.use('/ai', aiRouter);
 router.use('/graph', graphRouter);
 router.use('/ingest', ingestRouter);
+router.use('/simulation', simulationRouter);
+router.use('/objects', ontologyRouter);
+router.use('/tasks', tasksRouter);
+router.use('/investigations', investigationsRouter);
 
 export default router;

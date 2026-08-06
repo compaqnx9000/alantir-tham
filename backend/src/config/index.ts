@@ -8,4 +8,5 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET || 'dev-secret-change-in-production',
   jwtExpiresIn: '24h',
   aiServiceUrl: process.env.AI_SERVICE_URL || 'http://localhost:5000',
+  aisstreamApiKey: process.env.AISSTREAM_API_KEY || '',
 };

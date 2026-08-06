@@ -21,10 +21,11 @@ export async function createEvent(input: CreateEventInput) {
       track_id, sensor_id, area_id, platform_id,
       description, payload)
      VALUES
-     ($1, $2, COALESCE($3, NOW()),
-      CASE WHEN $4 IS NOT NULL AND $5 IS NOT NULL
-           THEN ST_SetSRID(ST_MakePoint($4, $5), 4326) END,
-      $6, $7, $8, $9, $10, $11)
+     ($1, $2, COALESCE($3::timestamptz, NOW()),
+      CASE WHEN $4::float8 IS NOT NULL AND $5::float8 IS NOT NULL
+           THEN ST_SetSRID(ST_MakePoint($4::float8, $5::float8), 4326)
+           ELSE NULL END,
+      $6::uuid, $7::uuid, $8::uuid, $9::uuid, $10, $11::jsonb)
      RETURNING *`,
     [
       input.event_type,
@@ -37,7 +38,7 @@ export async function createEvent(input: CreateEventInput) {
       input.area_id || null,
       input.platform_id || null,
       input.description || '',
-      input.payload || {},
+      JSON.stringify(input.payload || {}),
     ]
   );
   return res.rows[0];

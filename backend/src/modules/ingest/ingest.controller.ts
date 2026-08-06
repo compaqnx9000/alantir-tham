@@ -21,7 +21,7 @@ router.post('/iot', async (req: Request, res: Response) => {
       value_json,
     });
 
-    evaluateIotData(data);
+    await evaluateIotData(data);
     broadcast('iot:data', data);
     res.status(201).json(data);
   } catch (err: any) {
@@ -47,7 +47,7 @@ router.post('/detection', async (req: Request, res: Response) => {
       confidence,
     });
     if (track) {
-      evaluateTrackPoint(track, point);
+      await evaluateTrackPoint(track, point);
       broadcast('track:update', track);
     }
     res.status(201).json(track);

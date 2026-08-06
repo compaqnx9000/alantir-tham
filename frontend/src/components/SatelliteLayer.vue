@@ -8,6 +8,7 @@ import * as Cesium from 'cesium';
 import { useSatelliteStore } from '@/stores/satellites';
 import { useWebSocket } from '@/composables/useWebSocket';
 import type { Satellite } from '@/types/satellite';
+import { isViewerAlive, removeEntity } from '@/utils/cesium';
 
 const props = defineProps<{ viewer: any }>();
 const store = useSatelliteStore();
@@ -23,10 +24,12 @@ function toCartesian3(position: { lon: number; lat: number; altitude: number }) 
 }
 
 function drawSatellite(sat: Satellite) {
+  if (!isViewerAlive(props.viewer)) return;
+
   const existing = entities[sat.id];
   if (existing) {
-    if (existing.point) props.viewer.entities.remove(existing.point);
-    if (existing.line) props.viewer.entities.remove(existing.line);
+    removeEntity(props.viewer, existing.point);
+    removeEntity(props.viewer, existing.line);
   }
 
   const orbit = store.orbits[sat.id] || [];
@@ -64,6 +67,7 @@ function drawSatellite(sat: Satellite) {
 }
 
 function updatePosition(satId: string, position: { lon: number; lat: number; altitude: number }) {
+  if (!isViewerAlive(props.viewer)) return;
   const e = entities[satId];
   if (e?.point) {
     e.point.position = toCartesian3(position);
@@ -93,8 +97,8 @@ watch(
 onUnmounted(() => {
   for (const id in entities) {
     const e = entities[id];
-    if (e.point) props.viewer.entities.remove(e.point);
-    if (e.line) props.viewer.entities.remove(e.line);
+    removeEntity(props.viewer, e.point);
+    removeEntity(props.viewer, e.line);
   }
   ws.disconnect();
 });

@@ -1,19 +1,19 @@
 <template>
   <div class="iot-list">
     <div class="header">
-      <h3>实时 IoT 数据</h3>
-      <span class="badge" :class="connected ? 'online' : 'offline'">
-        {{ connected ? '已连接' : '未连接' }}
+      <h3>实时馈送</h3>
+      <span class="badge gotham-mono" :class="connected ? 'online' : 'offline'">
+        {{ connected ? 'ONLINE' : 'OFFLINE' }}
       </span>
     </div>
     <div v-if="loading" class="loading">加载中...</div>
     <div v-for="item in store.latest" :key="item.id" class="iot-card">
       <div class="iot-title">
         <strong>{{ item.sensor_name || item.sensor_id }}</strong>
-        <time>{{ new Date(item.timestamp).toLocaleTimeString() }}</time>
+        <time class="gotham-mono">{{ new Date(item.timestamp).toLocaleTimeString() }}</time>
       </div>
-      <div class="iot-geo" v-if="item.lon != null && item.lat != null">
-        坐标：{{ item.lon.toFixed(5) }}, {{ item.lat.toFixed(5) }}
+      <div class="iot-geo gotham-mono" v-if="item.lon != null && item.lat != null">
+        {{ item.lon.toFixed(5) }}, {{ item.lat.toFixed(5) }}
       </div>
       <pre class="iot-payload">{{ JSON.stringify(item.value_json, null, 2) }}</pre>
     </div>
@@ -31,55 +31,79 @@ const store = useIotStore();
 .iot-list {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.65rem;
 }
+
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
+
+.header h3 {
+  margin: 0;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gotham-text-muted);
+  font-weight: 600;
+}
+
 .badge {
-  font-size: 0.75rem;
-  padding: 0.2rem 0.5rem;
-  border-radius: 4px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--gotham-border);
 }
+
 .online {
-  background: #52c41a;
-  color: white;
+  color: var(--gotham-success);
+  border-color: rgba(90, 158, 111, 0.45);
 }
+
 .offline {
-  background: #f5222d;
-  color: white;
+  color: var(--gotham-danger);
+  border-color: rgba(196, 92, 74, 0.45);
 }
+
 .iot-card {
-  background: #f5f6f7;
-  border: 1px solid #e4e7ed;
-  border-radius: 4px;
-  padding: 0.75rem;
+  border: 1px solid var(--gotham-border);
+  border-left: 2px solid var(--gotham-info);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 0.75rem 0.85rem;
 }
+
 .iot-title {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 0.5rem;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
 }
+
 time {
-  color: #909399;
-  font-size: 0.85rem;
+  color: var(--gotham-text-dim);
+  font-size: 11px;
 }
+
 .iot-geo {
-  color: #606266;
-  font-size: 0.85rem;
+  color: var(--gotham-text-muted);
+  font-size: 11px;
 }
+
 .iot-payload {
   margin: 0.5rem 0 0;
-  padding: 0.5rem;
-  background: #fff;
-  border-radius: 4px;
-  font-size: 0.8rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--gotham-border);
+  background: rgba(0, 0, 0, 0.25);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--gotham-text-muted);
   overflow: auto;
 }
+
 .loading {
-  color: #909399;
-  text-align: center;
+  color: var(--gotham-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 </style>

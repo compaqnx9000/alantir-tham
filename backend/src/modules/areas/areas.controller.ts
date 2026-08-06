@@ -1,10 +1,10 @@
 import { Request, Response, Router } from 'express';
 import * as areas from './areas.service';
-import { requireAuth } from '../../middleware/auth.middleware';
 
 const router = Router();
 
-router.get('/', requireAuth, async (req: Request, res: Response) => {
+/** Areas API is open (no auth) for local COP / demo use. */
+router.get('/', async (_req: Request, res: Response) => {
   try {
     const data = await areas.listAreas();
     res.json(data);
@@ -13,7 +13,7 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/', requireAuth, async (req: Request, res: Response) => {
+router.post('/', async (req: Request, res: Response) => {
   try {
     const area = await areas.createArea(req.body);
     res.status(201).json(area);
@@ -22,7 +22,7 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.get('/:id', requireAuth, async (req: Request, res: Response) => {
+router.get('/:id', async (req: Request, res: Response) => {
   try {
     const area = await areas.getAreaById(req.params.id);
     if (!area) return res.status(404).json({ message: 'Not found' });
@@ -32,7 +32,7 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.put('/:id', requireAuth, async (req: Request, res: Response) => {
+router.put('/:id', async (req: Request, res: Response) => {
   try {
     const area = await areas.updateArea(req.params.id, req.body);
     if (!area) return res.status(404).json({ message: 'Not found' });
@@ -42,7 +42,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/:id', async (req: Request, res: Response) => {
   try {
     await areas.deleteArea(req.params.id);
     res.status(204).send();
@@ -51,7 +51,7 @@ router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.get('/:id/targets', requireAuth, async (req: Request, res: Response) => {
+router.get('/:id/targets', async (req: Request, res: Response) => {
   try {
     const targets = await areas.findTargetsInArea(req.params.id);
     res.json(targets);
@@ -60,7 +60,7 @@ router.get('/:id/targets', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/contains', requireAuth, async (req: Request, res: Response) => {
+router.post('/contains', async (req: Request, res: Response) => {
   try {
     const { lon, lat } = req.body;
     if (lon == null || lat == null) {
@@ -73,7 +73,7 @@ router.post('/contains', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.get('/nearby/targets', requireAuth, async (req: Request, res: Response) => {
+router.get('/nearby/targets', async (req: Request, res: Response) => {
   try {
     const lon = Number(req.query.lon);
     const lat = Number(req.query.lat);

@@ -10,3 +10,9 @@ frontend/public/Assets
 frontend/public/Widgets
 frontend/public/Workers
 frontend/public/ThirdParty
+.venv
+__pycache__/
+.cursor/
+*.pem
+backend/.env
+ai-service/.env

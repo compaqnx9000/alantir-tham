@@ -14,6 +14,18 @@ export function createArea(area: {
   return client.post<Area>('/areas', area);
 }
 
+export function updateArea(
+  id: string,
+  area: {
+    name?: string;
+    type?: string;
+    coordinates?: number[][];
+    attributes?: Record<string, any>;
+  }
+) {
+  return client.put<Area>(`/areas/${id}`, area);
+}
+
 export function deleteArea(id: string) {
   return client.delete(`/areas/${id}`);
 }

@@ -12,6 +12,11 @@ export interface Alert {
   rule_type: string;
   event_type: string;
   description: string;
+  area_id?: string | null;
+  rule_area_id?: string | null;
+  event_lat?: number | null;
+  event_lng?: number | null;
+  area_object_id?: string | null;
 }
 
 export interface AlertRule {

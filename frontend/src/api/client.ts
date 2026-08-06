@@ -2,7 +2,7 @@ import axios from 'axios';
 
 const client = axios.create({
   baseURL: '/api',
-  timeout: 10000,
+  timeout: 8000,
 });
 
 client.interceptors.request.use((config) => {
@@ -16,9 +16,9 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Auth gate disabled — keep token cleanup only
     if (error.response?.status === 401) {
       localStorage.removeItem('sa_token');
-      window.location.href = '/login';
     }
     return Promise.reject(error);
   }

@@ -5,14 +5,19 @@ import http from 'http';
 import prom from 'prom-client';
 import routes from './routes';
 import { pool } from './db';
-import { attachWebSocket } from './modules/websocket/websocket.service';
+import {
+  attachWebSocket,
+  broadcastToVesselSubscribers,
+} from './modules/websocket/websocket.service';
+import { setVesselBroadcaster } from './modules/aisstream/aisstream.service';
 import { startSatelliteBroadcast } from './modules/satellites/satellites.service';
+import { startTrackSimulation } from './modules/simulation/simulator.service';
 
 dotenv.config();
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 
 const register = new prom.Registry();
 prom.collectDefaultMetrics({ register });
@@ -64,9 +69,11 @@ app.get('/metrics', async (req, res) => {
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 4000;
 const server = http.createServer(app);
+setVesselBroadcaster(broadcastToVesselSubscribers);
 attachWebSocket(server);
 
 server.listen(PORT, () => {
   console.log(`Backend listening on port ${PORT} (HTTP + WebSocket)`);
   startSatelliteBroadcast(5000);
+  startTrackSimulation(4000);
 });

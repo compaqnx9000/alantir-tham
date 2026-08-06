@@ -7,6 +7,7 @@ import { onMounted, onUnmounted } from 'vue';
 import * as Cesium from 'cesium';
 import { useSensorsStore } from '@/stores/sensors';
 import type { Sensor } from '@/types/geo';
+import { isViewerAlive, removeEntity } from '@/utils/cesium';
 
 const props = defineProps<{ viewer: any }>();
 const store = useSensorsStore();
@@ -24,6 +25,7 @@ function getColor(type: string) {
 }
 
 function addSensor(sensor: Sensor) {
+  if (!isViewerAlive(props.viewer)) return;
   if (sensor.lon == null || sensor.lat == null) return;
   const entity = props.viewer.entities.add({
     position: (Cesium as any).Cartesian3.fromDegrees(sensor.lon, sensor.lat, 100),
@@ -46,20 +48,20 @@ function addSensor(sensor: Sensor) {
 
 function clear() {
   for (const e of entities) {
-    props.viewer.entities.remove(e);
+    removeEntity(props.viewer, e);
   }
   entities.length = 0;
 }
 
 onMounted(async () => {
   await store.fetchSensors();
-  if (props.viewer && store.sensors) {
+  if (isViewerAlive(props.viewer) && store.sensors) {
     clear();
     store.sensors.forEach(addSensor);
   }
 });
 
 onUnmounted(() => {
-  if (props.viewer) clear();
+  clear();
 });
 </script>

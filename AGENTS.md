@@ -63,3 +63,4 @@ bash scripts/smoke-test.sh
 - 卫星 TLE 需使用真实两行根数。
 - AI 功能依赖 `OPENAI_API_KEY`。
 - 提交前使用 `git status` 确认变更。
+- 前端所有浮层/弹窗须可拖拽：根节点加 `v-draggable-panel`，用 `<header>` 或 `[data-drag-handle]` 作为拖动手柄（见 `frontend/src/directives/draggablePanel.ts`）。

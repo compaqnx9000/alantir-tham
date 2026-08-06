@@ -1,4 +1,5 @@
 import { pool } from '../../db';
+import * as ontology from '../ontology/ontology.service';
 
 export interface GraphNode {
   id: string;
@@ -14,7 +15,237 @@ export interface GraphEdge {
   label: string;
 }
 
-export async function buildGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
+export type GraphSource = 'legacy' | 'ontology' | 'all';
+
+function mergeGraphs(
+  a: { nodes: GraphNode[]; edges: GraphEdge[] },
+  b: { nodes: GraphNode[]; edges: GraphEdge[] }
+) {
+  const nodeSet = new Set(a.nodes.map((n) => n.id));
+  const edgeSet = new Set(a.edges.map((e) => e.id));
+  const nodes = [...a.nodes];
+  const edges = [...a.edges];
+  for (const n of b.nodes) {
+    if (nodeSet.has(n.id)) continue;
+    nodeSet.add(n.id);
+    nodes.push(n);
+  }
+  for (const e of b.edges) {
+    if (edgeSet.has(e.id)) continue;
+    edgeSet.add(e.id);
+    edges.push(e);
+  }
+  return { nodes, edges };
+}
+
+/** Ontology graph from objects + object_links. */
+export async function buildOntologyGraph(limit = 400): Promise<{
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}> {
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
+  const nodeSet = new Set<string>();
+  const cap = Math.min(Math.max(limit, 50), 800);
+
+  const addObjectNode = (id: string, type: string, label: string, data?: Record<string, any>) => {
+    const key = `object:${id}`;
+    if (nodeSet.has(key)) return;
+    nodeSet.add(key);
+    nodes.push({ id: key, type, label: label || type, data });
+  };
+
+  // Prefer linked objects so the graph isn't a cloud of isolates.
+  const linked = await pool.query(
+    `SELECT o.id, o.type, o.name, o.status, o.props,
+            ST_Y(o.geom::geometry) AS lat, ST_X(o.geom::geometry) AS lng
+     FROM objects o
+     WHERE o.status <> 'archived'
+       AND EXISTS (
+         SELECT 1 FROM object_links l
+         WHERE (l.src_id = o.id OR l.dst_id = o.id)
+           AND (l.valid_to IS NULL OR l.valid_to > NOW())
+       )
+     ORDER BY o.last_seen DESC
+     LIMIT $1`,
+    [cap]
+  );
+
+  for (const row of linked.rows) {
+    addObjectNode(row.id, row.type, row.name, {
+      status: row.status,
+      props: row.props,
+      lat: row.lat != null ? Number(row.lat) : null,
+      lng: row.lng != null ? Number(row.lng) : null,
+    });
+  }
+
+  // If few links yet, pad with recent vessels so search/graph still useful.
+  if (nodes.length < 40) {
+    const recent = await pool.query(
+      `SELECT id, type, name, status, props,
+              ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng
+       FROM objects
+       WHERE status <> 'archived'
+       ORDER BY last_seen DESC
+       LIMIT $1`,
+      [80]
+    );
+    for (const row of recent.rows) {
+      addObjectNode(row.id, row.type, row.name, {
+        status: row.status,
+        props: row.props,
+        lat: row.lat != null ? Number(row.lat) : null,
+        lng: row.lng != null ? Number(row.lng) : null,
+      });
+    }
+  }
+
+  const ids = [...nodeSet].map((k) => k.slice('object:'.length));
+  if (ids.length) {
+    const linkRes = await pool.query(
+      `SELECT l.id, l.src_id, l.dst_id, l.rel_type, l.confidence,
+              s.name AS src_name, s.type AS src_type,
+              d.name AS dst_name, d.type AS dst_type
+       FROM object_links l
+       JOIN objects s ON s.id = l.src_id
+       JOIN objects d ON d.id = l.dst_id
+       WHERE (l.valid_to IS NULL OR l.valid_to > NOW())
+         AND (l.src_id = ANY($1::uuid[]) OR l.dst_id = ANY($1::uuid[]))
+       ORDER BY l.created_at DESC
+       LIMIT 1500`,
+      [ids]
+    );
+    for (const e of linkRes.rows) {
+      addObjectNode(e.src_id, e.src_type, e.src_name);
+      addObjectNode(e.dst_id, e.dst_type, e.dst_name);
+      edges.push({
+        id: `olink:${e.id}`,
+        source: `object:${e.src_id}`,
+        target: `object:${e.dst_id}`,
+        label: e.rel_type,
+      });
+    }
+  }
+
+  return { nodes, edges };
+}
+
+const DEFAULT_REL_TYPES = ['near', 'located_in', 'detected_near'];
+
+/**
+ * Ego subgraph around one ontology object (BFS).
+ * Always includes the center node even when it has zero links.
+ */
+export async function buildOntologyGraphAround(opts: {
+  centerId: string;
+  depth?: number;
+  relTypes?: string[];
+  limit?: number;
+}): Promise<{ nodes: GraphNode[]; edges: GraphEdge[]; centerId: string }> {
+  const centerId = String(opts.centerId || '').trim();
+  const depth = Math.min(Math.max(opts.depth ?? 1, 1), 3);
+  const limit = Math.min(Math.max(opts.limit ?? 150, 10), 400);
+  const relTypes =
+    opts.relTypes?.length && opts.relTypes.some(Boolean)
+      ? opts.relTypes.map((r) => String(r).trim()).filter(Boolean)
+      : DEFAULT_REL_TYPES;
+
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
+  const nodeSet = new Set<string>();
+  const edgeSet = new Set<string>();
+
+  const addObjectNode = (
+    id: string,
+    type: string,
+    label: string,
+    data?: Record<string, any>
+  ) => {
+    const key = `object:${id}`;
+    if (nodeSet.has(key)) return;
+    if (nodes.length >= limit && key !== `object:${centerId}`) return;
+    nodeSet.add(key);
+    nodes.push({ id: key, type, label: label || type, data });
+  };
+
+  const center = await ontology.getObjectById(centerId);
+  if (!center) {
+    return { nodes: [], edges: [], centerId };
+  }
+  addObjectNode(center.id, center.type, center.name, {
+    status: center.status,
+    props: center.props,
+    lat: center.lat,
+    lng: center.lng,
+    center: true,
+  });
+
+  let frontier = [centerId];
+  for (let d = 0; d < depth && frontier.length && nodes.length < limit; d++) {
+    const linkRes = await pool.query(
+      `SELECT l.id, l.src_id, l.dst_id, l.rel_type,
+              s.name AS src_name, s.type AS src_type, s.status AS src_status, s.props AS src_props,
+              ST_Y(s.geom::geometry) AS src_lat, ST_X(s.geom::geometry) AS src_lng,
+              d.name AS dst_name, d.type AS dst_type, d.status AS dst_status, d.props AS dst_props,
+              ST_Y(d.geom::geometry) AS dst_lat, ST_X(d.geom::geometry) AS dst_lng
+       FROM object_links l
+       JOIN objects s ON s.id = l.src_id AND s.status NOT IN ('archived', 'merged')
+       JOIN objects d ON d.id = l.dst_id AND d.status NOT IN ('archived', 'merged')
+       WHERE (l.valid_to IS NULL OR l.valid_to > NOW())
+         AND l.rel_type = ANY($2::text[])
+         AND (l.src_id = ANY($1::uuid[]) OR l.dst_id = ANY($1::uuid[]))
+       ORDER BY l.created_at DESC
+       LIMIT 800`,
+      [frontier, relTypes]
+    );
+
+    const next: string[] = [];
+    for (const e of linkRes.rows) {
+      const edgeId = `olink:${e.id}`;
+      if (edgeSet.has(edgeId)) continue;
+
+      addObjectNode(e.src_id, e.src_type, e.src_name, {
+        status: e.src_status,
+        props: e.src_props,
+        lat: e.src_lat != null ? Number(e.src_lat) : null,
+        lng: e.src_lng != null ? Number(e.src_lng) : null,
+      });
+      addObjectNode(e.dst_id, e.dst_type, e.dst_name, {
+        status: e.dst_status,
+        props: e.dst_props,
+        lat: e.dst_lat != null ? Number(e.dst_lat) : null,
+        lng: e.dst_lng != null ? Number(e.dst_lng) : null,
+      });
+
+      // Only add edge if both endpoints made it into the node set (limit may drop peers).
+      if (!nodeSet.has(`object:${e.src_id}`) || !nodeSet.has(`object:${e.dst_id}`)) {
+        continue;
+      }
+      edgeSet.add(edgeId);
+      edges.push({
+        id: edgeId,
+        source: `object:${e.src_id}`,
+        target: `object:${e.dst_id}`,
+        label: e.rel_type,
+      });
+
+      const peer = frontier.includes(e.src_id) ? e.dst_id : e.src_id;
+      if (
+        nodeSet.has(`object:${peer}`) &&
+        !frontier.includes(peer) &&
+        !next.includes(peer)
+      ) {
+        next.push(peer);
+      }
+    }
+    frontier = next;
+  }
+
+  return { nodes, edges, centerId };
+}
+
+export async function buildLegacyGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
   const nodeSet = new Set<string>();
@@ -36,9 +267,12 @@ export async function buildGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEd
     addNode(t.id, 'track', t.platform_name, t);
   }
 
-  // Sensors
+  // Sensors (lon/lat derived from PostGIS location)
   const sensors = await pool.query(
-    `SELECT id, name, type, status, lon, lat FROM sensors`
+    `SELECT id, name, type, status,
+            ST_X(location) AS lon,
+            ST_Y(location) AS lat
+     FROM sensors`
   );
   for (const s of sensors.rows) {
     addNode(s.id, 'sensor', s.name, s);
@@ -68,10 +302,16 @@ export async function buildGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEd
   const detEdges = await pool.query(
     `SELECT DISTINCT track_id, sensor_id
      FROM track_points
-     WHERE track_id IN (SELECT id FROM v_track_summary WHERE status = 'active')`
+     WHERE sensor_id IS NOT NULL
+       AND track_id IN (SELECT id FROM v_track_summary WHERE status = 'active')`
   );
   for (const e of detEdges.rows) {
-    edges.push({ id: `det-${e.track_id}-${e.sensor_id}`, source: `track:${e.track_id}`, target: `sensor:${e.sensor_id}`, label: 'detected_by' });
+    edges.push({
+      id: `det-${e.track_id}-${e.sensor_id}`,
+      source: `track:${e.track_id}`,
+      target: `sensor:${e.sensor_id}`,
+      label: 'detected_by',
+    });
   }
 
   // Edges: track in area
@@ -103,9 +343,8 @@ export async function buildGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEd
     `SELECT s.id AS sensor_id, a.id AS area_id
      FROM sensors s
      CROSS JOIN areas a
-     WHERE s.lon IS NOT NULL
-       AND s.lat IS NOT NULL
-       AND ST_Intersects(a.geom, ST_SetSRID(ST_MakePoint(s.lon, s.lat), 4326))`
+     WHERE s.location IS NOT NULL
+       AND ST_Intersects(a.geom, s.location)`
   );
   for (const e of sensorAreaEdges.rows) {
     edges.push({ id: `sa-${e.sensor_id}-${e.area_id}`, source: `sensor:${e.sensor_id}`, target: `area:${e.area_id}`, label: 'in' });
@@ -114,7 +353,65 @@ export async function buildGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEd
   return { nodes, edges };
 }
 
+export async function buildGraph(
+  source: GraphSource = 'ontology',
+  opts: {
+    centerId?: string;
+    depth?: number;
+    relTypes?: string[];
+    limit?: number;
+  } = {}
+): Promise<{
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  source: GraphSource;
+  centerId?: string;
+}> {
+  const centerId = opts.centerId?.trim();
+  if (centerId && (source === 'ontology' || source === 'all')) {
+    const around = await buildOntologyGraphAround({
+      centerId,
+      depth: opts.depth,
+      relTypes: opts.relTypes,
+      limit: opts.limit,
+    });
+    if (source === 'all') {
+      const legacy = await buildLegacyGraph();
+      return { ...mergeGraphs(around, legacy), source, centerId };
+    }
+    return { nodes: around.nodes, edges: around.edges, source: 'ontology', centerId };
+  }
+
+  if (source === 'legacy') {
+    const legacy = await buildLegacyGraph();
+    return { ...legacy, source };
+  }
+  if (source === 'all') {
+    const [ontologyGraph, legacy] = await Promise.all([
+      buildOntologyGraph(opts.limit),
+      buildLegacyGraph(),
+    ]);
+    return { ...mergeGraphs(ontologyGraph, legacy), source };
+  }
+  const ontologyGraph = await buildOntologyGraph(opts.limit);
+  return { ...ontologyGraph, source: 'ontology' };
+}
+
 export async function getEntityContext(type: string, id: string) {
+  // Ontology UUIDs win when present (nodes are object:<uuid>).
+  try {
+    const obj = await ontology.getObjectById(id);
+    if (obj) {
+      const [observations, links] = await Promise.all([
+        ontology.listObservations(id, 20),
+        ontology.listLinks(id),
+      ]);
+      return { object: obj, observations, links };
+    }
+  } catch {
+    // Tables may be missing on fresh boot — fall through to legacy.
+  }
+
   switch (type) {
     case 'track':
       return getTrackContext(id);
@@ -183,9 +480,8 @@ async function getAreaContext(areaId: string) {
      FROM sensors s
      CROSS JOIN areas a
      WHERE a.id = $1
-       AND s.lon IS NOT NULL
-       AND s.lat IS NOT NULL
-       AND ST_Intersects(a.geom, ST_SetSRID(ST_MakePoint(s.lon, s.lat), 4326))`,
+       AND s.location IS NOT NULL
+       AND ST_Intersects(a.geom, s.location)`,
     [areaId]
   );
   const alerts = await pool.query(
@@ -200,7 +496,13 @@ async function getAreaContext(areaId: string) {
 }
 
 async function getSensorContext(sensorId: string) {
-  const sensor = await pool.query(`SELECT id, name, type, lon, lat FROM sensors WHERE id = $1`, [sensorId]);
+  const sensor = await pool.query(
+    `SELECT id, name, type,
+            ST_X(location) AS lon,
+            ST_Y(location) AS lat
+     FROM sensors WHERE id = $1`,
+    [sensorId]
+  );
   const iot = await pool.query(
     `SELECT timestamp, value_json, ST_X(geom) AS lon, ST_Y(geom) AS lat
      FROM iot_data

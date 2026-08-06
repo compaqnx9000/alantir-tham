@@ -1,10 +1,9 @@
 import { Request, Response, Router } from 'express';
 import * as ruleService from './alert-rules.service';
-import { requireAuth } from '../../middleware/auth.middleware';
 
 const router = Router();
 
-router.get('/', requireAuth, async (req: Request, res: Response) => {
+router.get('/', async (_req: Request, res: Response) => {
   try {
     const rules = await ruleService.listRules();
     res.json(rules);
@@ -13,7 +12,7 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/', requireAuth, async (req: Request, res: Response) => {
+router.post('/', async (req: Request, res: Response) => {
   try {
     const rule = await ruleService.createRule(req.body);
     res.status(201).json(rule);
@@ -22,7 +21,7 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.put('/:id', requireAuth, async (req: Request, res: Response) => {
+router.put('/:id', async (req: Request, res: Response) => {
   try {
     const rule = await ruleService.updateRule(req.params.id, req.body);
     if (!rule) return res.status(404).json({ message: 'Not found' });
@@ -32,7 +31,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/:id', async (req: Request, res: Response) => {
   try {
     await ruleService.deleteRule(req.params.id);
     res.status(204).send();

@@ -8,6 +8,7 @@ import * as Cesium from 'cesium';
 import { useTrackStore } from '@/stores/tracks';
 import { useWebSocket } from '@/composables/useWebSocket';
 import type { Track } from '@/types/track';
+import { isViewerAlive, removeEntity } from '@/utils/cesium';
 
 const props = defineProps<{ viewer: any }>();
 const store = useTrackStore();
@@ -22,10 +23,12 @@ async function ensureAndDraw(track: Track) {
 }
 
 function drawTrack(track: Track) {
+  if (!isViewerAlive(props.viewer)) return;
+
   const existing = trackEntities[track.id];
   if (existing) {
-    if (existing.point) props.viewer.entities.remove(existing.point);
-    if (existing.line) props.viewer.entities.remove(existing.line);
+    removeEntity(props.viewer, existing.point);
+    removeEntity(props.viewer, existing.line);
   }
 
   const trackPoints = store.points[track.id] || [];
@@ -90,8 +93,8 @@ watch(
 onUnmounted(() => {
   for (const id in trackEntities) {
     const e = trackEntities[id];
-    if (e.point) props.viewer.entities.remove(e.point);
-    if (e.line) props.viewer.entities.remove(e.line);
+    removeEntity(props.viewer, e.point);
+    removeEntity(props.viewer, e.line);
   }
   ws.disconnect();
 });

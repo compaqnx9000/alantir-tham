@@ -10,12 +10,12 @@ psql -h localhost -U sa -d sa -f 004_create_time_series.sql
 psql -h localhost -U sa -d sa -f 005_create_events_and_alerts.sql
 psql -h localhost -U sa -d sa -f 006_seed_sprint2.sql
 psql -h localhost -U sa -d sa -f 007_create_views.sql
+psql -h localhost -U sa -d sa -f 008_create_ontology.sql
 ```
 
 Windows PowerShell 可一次性执行：
 
 ```powershell
-$files = 1..7 | ForEach-Object { "{0:D3}_*" -f $_ }
 Get-ChildItem -Filter "*.sql" | Sort-Object Name | ForEach-Object {
   psql -h localhost -U sa -d sa -f $_.FullName
 }

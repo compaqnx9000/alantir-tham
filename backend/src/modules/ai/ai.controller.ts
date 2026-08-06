@@ -1,17 +1,18 @@
 import { Request, Response, Router } from 'express';
-import { askQuestion } from './ai.service';
+import { analyze, askQuestion } from './ai.service';
 import { requireAuth } from '../../middleware/auth.middleware';
 
 const router = Router();
 
 router.post('/ask', requireAuth, async (req: Request, res: Response) => {
   try {
-    const { question } = req.body;
+    const { question, objectId, object_id } = req.body || {};
     if (!question) {
       return res.status(400).json({ message: 'question is required' });
     }
     const token = req.headers.authorization?.slice(7) || '';
-    const result = await askQuestion(question, token);
+    const oid = String(objectId || object_id || '').trim() || undefined;
+    const result = await askQuestion(question, token, oid);
     res.json(result);
   } catch (err: any) {
     res.status(502).json({ message: err.message || 'AI service unavailable' });

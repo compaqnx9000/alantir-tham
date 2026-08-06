@@ -7,6 +7,7 @@ export const useTrackStore = defineStore('tracks', () => {
   const tracks = ref<Track[]>([]);
   const points = ref<Record<string, TrackPoint[]>>({});
   const loading = ref(false);
+  const panelOpen = ref(false);
 
   async function fetchTracks() {
     loading.value = true;
@@ -32,5 +33,23 @@ export const useTrackStore = defineStore('tracks', () => {
     }
   }
 
-  return { tracks, points, loading, fetchTracks, fetchPoints, upsertTrack };
+  function openPanel() {
+    panelOpen.value = true;
+  }
+
+  function closePanel() {
+    panelOpen.value = false;
+  }
+
+  return {
+    tracks,
+    points,
+    loading,
+    panelOpen,
+    fetchTracks,
+    fetchPoints,
+    upsertTrack,
+    openPanel,
+    closePanel,
+  };
 });

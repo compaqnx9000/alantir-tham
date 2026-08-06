@@ -1,23 +1,34 @@
 <template>
-  <div class="login-container">
-    <form class="login-form" @submit.prevent="handleLogin">
-      <h2>态势感知平台</h2>
-      <input
-        v-model="form.username"
-        type="text"
-        placeholder="用户名"
-        required
-        autocomplete="username"
-      />
-      <input
-        v-model="form.password"
-        type="password"
-        placeholder="密码"
-        required
-        autocomplete="current-password"
-      />
+  <div class="login">
+    <div class="backdrop"></div>
+    <form class="panel" @submit.prevent="handleLogin">
+      <div class="brand-row">
+        <span class="mark">ZeroGLab</span>
+        <div>
+          <p class="gotham-label">ZeroGLab</p>
+          <h1>登录</h1>
+        </div>
+      </div>
+      <label class="field">
+        <span class="gotham-label">Username</span>
+        <input
+          v-model="form.username"
+          type="text"
+          required
+          autocomplete="username"
+        />
+      </label>
+      <label class="field">
+        <span class="gotham-label">Password</span>
+        <input
+          v-model="form.password"
+          type="password"
+          required
+          autocomplete="current-password"
+        />
+      </label>
       <button type="submit" :disabled="loading">
-        {{ loading ? '登录中...' : '登录' }}
+        {{ loading ? 'AUTHENTICATING...' : 'ENTER' }}
       </button>
       <p v-if="error" class="error">{{ error }}</p>
     </form>
@@ -50,42 +61,82 @@ async function handleLogin() {
 </script>
 
 <style scoped>
-.login-container {
+.login {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100vh;
-  background: #f5f6f7;
+  min-height: 100vh;
+  overflow: hidden;
 }
-.login-form {
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 50% at 70% 20%, rgba(212, 160, 23, 0.08), transparent 55%),
+    linear-gradient(160deg, #05070a 0%, #10161f 45%, #07090c 100%);
+}
+
+.backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(232, 226, 210, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(232, 226, 210, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 60% 50% at 50% 50%, black, transparent);
+}
+
+.panel {
+  position: relative;
+  width: min(380px, calc(100vw - 2rem));
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  width: 320px;
-  padding: 2rem;
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  padding: 1.75rem 1.5rem;
+  background: var(--gotham-panel-solid);
+  border: 1px solid var(--gotham-border);
 }
-input,
-button {
-  padding: 0.75rem;
-  font-size: 1rem;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+
+.brand-row {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
 }
-button {
-  background: #1890ff;
-  color: white;
-  border: none;
-  cursor: pointer;
+
+.mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  height: 42px;
+  padding: 0 0.55rem;
+  border: 1px solid var(--gotham-accent);
+  color: var(--gotham-accent);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+  text-transform: none;
+  white-space: nowrap;
 }
-button:disabled {
-  background: #a0cfff;
-  cursor: not-allowed;
+
+h1 {
+  margin: 0.15rem 0 0;
+  font-size: 1.4rem;
+  font-weight: 600;
 }
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
 .error {
-  color: #f56c6c;
   margin: 0;
+  color: var(--gotham-danger);
+  font-size: 12px;
 }
 </style>

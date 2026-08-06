@@ -3,64 +3,126 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue';
+import { onMounted, onUnmounted, watch } from 'vue';
 import * as Cesium from 'cesium';
 import { useAreasStore } from '@/stores/areas';
 import type { Area } from '@/types/geo';
+import { areaBounds, areaRing } from '@/utils/areaCentroid';
+import { isViewerAlive, removeEntity } from '@/utils/cesium';
 
 const props = defineProps<{ viewer: any }>();
 const store = useAreasStore();
+const C = Cesium as any;
+
 const entities: any[] = [];
+let lastFlownRev = -1;
 
 const colors: Record<string, any> = {
-  aoi: (Cesium as any).Color.GREEN,
-  no_fly: (Cesium as any).Color.RED,
-  mission: (Cesium as any).Color.YELLOW,
-  admin: (Cesium as any).Color.BLUE,
-  zone: (Cesium as any).Color.CYAN,
+  aoi: C.Color.GREEN,
+  no_fly: C.Color.RED,
+  mission: C.Color.YELLOW,
+  admin: C.Color.BLUE,
+  zone: C.Color.CYAN,
 };
 
-function getColor(type: string) {
-  return (colors[type] || (Cesium as any).Color.WHITE).withAlpha(0.35);
-}
-
-function addArea(area: Area) {
-  if (!area.geojson || area.geojson.type !== 'Polygon') return;
-  const ring = area.geojson.coordinates[0];
-  const positions = ring.map((c: number[]) =>
-    (Cesium as any).Cartesian3.fromDegrees(c[0], c[1])
-  );
-
-  const color = getColor(area.type);
-  const entity = props.viewer.entities.add({
-    name: area.name,
-    polygon: {
-      hierarchy: new (Cesium as any).PolygonHierarchy(positions),
-      material: color,
-      outline: true,
-      outlineColor: color.withAlpha(1.0),
-      outlineWidth: 2,
-    },
-  });
-  entities.push(entity);
+function getColor(type: string, focused: boolean) {
+  const base = colors[type] || C.Color.WHITE;
+  return base.withAlpha(focused ? 0.45 : 0.22);
 }
 
 function clear() {
   for (const e of entities) {
-    props.viewer.entities.remove(e);
+    removeEntity(props.viewer, e);
   }
   entities.length = 0;
 }
 
-onMounted(async () => {
-  await store.fetchAreas();
-  if (props.viewer && store.areas) {
-    clear();
-    store.areas.forEach(addArea);
+function addArea(area: Area, focused: boolean) {
+  if (!isViewerAlive(props.viewer)) return;
+  const ring = areaRing(area);
+  if (ring.length < 3) return;
+  const positions = ring.map(([lng, lat]) => C.Cartesian3.fromDegrees(lng, lat));
+
+  const color = getColor(area.type, focused);
+  const poly = props.viewer.entities.add({
+    id: `ops-area-${area.id}`,
+    name: area.name,
+    polygon: {
+      hierarchy: new C.PolygonHierarchy(positions),
+      material: color,
+      outline: false,
+      height: 0,
+    },
+  });
+  entities.push(poly);
+
+  if (focused) {
+    const outline = props.viewer.entities.add({
+      id: `ops-area-outline-${area.id}`,
+      name: `${area.name} outline`,
+      polyline: {
+        positions: [...positions, positions[0]],
+        width: 3,
+        material: (colors[area.type] || C.Color.CYAN).withAlpha(0.95),
+        clampToGround: false,
+      },
+    });
+    entities.push(outline);
   }
+}
+
+function redraw() {
+  if (!isViewerAlive(props.viewer)) return;
+  clear();
+  const focusId = store.focusedAreaId;
+  // Only draw the explicitly focused area (hide when focus cleared).
+  if (!focusId) return;
+  const area = store.findById(focusId);
+  if (area) addArea(area, true);
+}
+
+function flyToFocused() {
+  if (!isViewerAlive(props.viewer)) return;
+  const id = store.focusedAreaId;
+  if (!id) return;
+  const area = store.findById(id);
+  if (!area) return;
+  const b = areaBounds(area, 0.8);
+  if (!b) return;
+  props.viewer.camera.flyTo({
+    destination: C.Rectangle.fromDegrees(b.west, b.south, b.east, b.north),
+    duration: 1.2,
+  });
+}
+
+async function sync(fly: boolean) {
+  await store.ensureLoaded();
+  if (!store.areas.length) {
+    try {
+      await store.fetchAreas();
+    } catch (err) {
+      console.warn('[areas] fetch failed', err);
+    }
+  }
+  redraw();
+  if (fly && store.focusedAreaId) flyToFocused();
+}
+
+onMounted(() => {
+  void sync(false);
 });
 
+watch(
+  () => [store.areas.length, store.focusedAreaId, store.focusRevision] as const,
+  ([, , rev]) => {
+    const shouldFly = rev !== lastFlownRev && Boolean(store.focusedAreaId);
+    lastFlownRev = rev;
+    redraw();
+    if (shouldFly) flyToFocused();
+  }
+);
+
 onUnmounted(() => {
-  if (props.viewer) clear();
+  clear();
 });
 </script>

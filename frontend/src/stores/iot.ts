@@ -7,6 +7,8 @@ export const useIotStore = defineStore('iot', () => {
   const latest = ref<IotData[]>([]);
   const loading = ref(false);
   const connected = ref(false);
+  /** Gotham-style COP drawer on the globe */
+  const panelOpen = ref(false);
 
   async function fetchLatest(sensorId?: string, limit = 20) {
     loading.value = true;
@@ -25,5 +27,22 @@ export const useIotStore = defineStore('iot', () => {
     }
   }
 
-  return { latest, loading, connected, fetchLatest, addRealtime };
+  function openPanel() {
+    panelOpen.value = true;
+  }
+
+  function closePanel() {
+    panelOpen.value = false;
+  }
+
+  return {
+    latest,
+    loading,
+    connected,
+    panelOpen,
+    fetchLatest,
+    addRealtime,
+    openPanel,
+    closePanel,
+  };
 });

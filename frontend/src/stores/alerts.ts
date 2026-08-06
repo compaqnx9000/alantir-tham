@@ -1,11 +1,24 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import * as alertApi from '@/api/alerts';
 import type { Alert } from '@/types/alert';
+import { useMissionClockStore } from '@/stores/missionClock';
 
 export const useAlertsStore = defineStore('alerts', () => {
   const alerts = ref<Alert[]>([]);
   const loading = ref(false);
+  const panelOpen = ref(false);
+
+  /** Alerts visible under current mission clock (created_at ≤ asOf when scrubbing). */
+  const visibleAlerts = computed(() => {
+    const clock = useMissionClockStore();
+    if (clock.isLive) return alerts.value;
+    const t = clock.displayMs;
+    return alerts.value.filter((a) => {
+      const c = new Date(a.created_at).getTime();
+      return Number.isFinite(c) && c <= t;
+    });
+  });
 
   async function fetch(status?: string) {
     loading.value = true;
@@ -38,5 +51,24 @@ export const useAlertsStore = defineStore('alerts', () => {
     alerts.value.unshift(alert);
   }
 
-  return { alerts, loading, fetch, ack, resolve, addAlert };
+  function openPanel() {
+    panelOpen.value = true;
+  }
+
+  function closePanel() {
+    panelOpen.value = false;
+  }
+
+  return {
+    alerts,
+    visibleAlerts,
+    loading,
+    panelOpen,
+    fetch,
+    ack,
+    resolve,
+    addAlert,
+    openPanel,
+    closePanel,
+  };
 });

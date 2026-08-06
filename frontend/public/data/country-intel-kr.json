@@ -1,0 +1,2794 @@
+{
+  "meta": {
+    "version": 1,
+    "updatedAt": "2026-07-30T00:00:00Z",
+    "sources": [
+      "AI ANALYSIS",
+      "GDELT",
+      "WORLD BANK",
+      "NEWS"
+    ]
+  },
+  "identity": {
+    "name": "South Korea",
+    "officialName": "Republic of Korea",
+    "iso2": "KR",
+    "iso3": "KOR",
+    "capital": "Seoul",
+    "region": "Asia",
+    "flagEmoji": "🇰🇷",
+    "tags": [
+      "Korean",
+      "Independent",
+      "UN Member"
+    ]
+  },
+  "pages": {
+    "overview": {
+      "overall": {
+        "score": 20,
+        "max": 100,
+        "level": "LOW",
+        "trend": "STABLE",
+        "trendDirection": "flat"
+      },
+      "risks": [
+        {
+          "id": "unrest",
+          "label": "UNREST",
+          "score": 30,
+          "color": "#e6a23c",
+          "summary": "Recent anti-nuclear protests indicate some level of public discontent."
+        },
+        {
+          "id": "conflict",
+          "label": "CONFLICT",
+          "score": 20,
+          "color": "#f56c6c",
+          "summary": "There are ongoing border tensions with North Korea, but no active armed conflict reported."
+        },
+        {
+          "id": "security",
+          "label": "SECURITY",
+          "score": 30,
+          "color": "#5dade2",
+          "summary": "Crime rates are normal, but there are concerns about potential security threats related to regional tensions."
+        },
+        {
+          "id": "info_war",
+          "label": "INFO WAR",
+          "score": 30,
+          "color": "#a78bfa",
+          "summary": "There is some state media control, but a relatively free press exists with ongoing public discourse."
+        }
+      ],
+      "executiveSummary": "South Korea currently faces a moderate threat level primarily due to public unrest surrounding nuclear policies and regional tensions with North Korea. While the overall security situation remains stable, the potential for unrest and conflict persists, warranting close monitoring.",
+      "keyDevelopments": [
+        "Significant coverage of anti-nuclear protests indicates rising public sentiment against government policies.",
+        "Recent attacks in the Gulf have raised concerns about maritime security for South Korean vessels."
+      ],
+      "riskFactors": [
+        "Increased public protests related to nuclear policy.",
+        "Potential military provocations from North Korea."
+      ],
+      "quickStats": [
+        {
+          "label": "GDP",
+          "value": "$1.9T",
+          "note": "2026 IMF"
+        },
+        {
+          "label": "POPULATION",
+          "value": "51.7M",
+          "note": ""
+        },
+        {
+          "label": "HDI",
+          "value": "—",
+          "note": ""
+        }
+      ],
+      "economicOutlook": "The South Korean economy is projected to grow at a modest rate of 1.0% in 2025, with inflation remaining low at 2.1%. However, the economic environment may be impacted by external factors such as geopolitical tensions and global market fluctuations.",
+      "exchangeRates": {
+        "base": "KRW",
+        "rates": [
+          {
+            "quote": "CNY",
+            "rate": 0.00466
+          },
+          {
+            "quote": "EUR",
+            "rate": 0.00061
+          },
+          {
+            "quote": "GBP",
+            "rate": 0.00052
+          },
+          {
+            "quote": "JPY",
+            "rate": 0.1127
+          },
+          {
+            "quote": "USD",
+            "rate": 0.00069
+          }
+        ]
+      }
+    },
+    "economy": {
+      "metrics": [
+        {
+          "label": "GDP",
+          "value": ".9T",
+          "note": "2026",
+          "tone": "neutral"
+        },
+        {
+          "label": "GDP/CAPITA",
+          "value": ",227",
+          "note": "2025",
+          "tone": "neutral"
+        },
+        {
+          "label": "GROWTH",
+          "value": "1.0%",
+          "tone": "positive"
+        },
+        {
+          "label": "INFLATION",
+          "value": "2.5%",
+          "tone": "positive"
+        },
+        {
+          "label": "UNEMPLOYMENT",
+          "value": "2.7%",
+          "tone": "neutral"
+        },
+        {
+          "label": "DEBT/GDP",
+          "value": "47.8%",
+          "tone": "neutral"
+        }
+      ],
+      "charts": [
+        {
+          "id": "gdp",
+          "title": "// GDP TREND",
+          "type": "line",
+          "color": "#5dade2",
+          "unit": "T",
+          "valuePrefix": "$",
+          "points": [
+            {
+              "year": 1980,
+              "value": 0.065
+            },
+            {
+              "year": 1981,
+              "value": 0.087
+            },
+            {
+              "year": 1982,
+              "value": 0.109
+            },
+            {
+              "year": 1983,
+              "value": 0.13
+            },
+            {
+              "year": 1984,
+              "value": 0.152
+            },
+            {
+              "year": 1985,
+              "value": 0.174
+            },
+            {
+              "year": 1986,
+              "value": 0.196
+            },
+            {
+              "year": 1987,
+              "value": 0.218
+            },
+            {
+              "year": 1988,
+              "value": 0.239
+            },
+            {
+              "year": 1989,
+              "value": 0.261
+            },
+            {
+              "year": 1990,
+              "value": 0.283
+            },
+            {
+              "year": 1991,
+              "value": 0.323
+            },
+            {
+              "year": 1992,
+              "value": 0.362
+            },
+            {
+              "year": 1993,
+              "value": 0.402
+            },
+            {
+              "year": 1994,
+              "value": 0.441
+            },
+            {
+              "year": 1995,
+              "value": 0.481
+            },
+            {
+              "year": 1996,
+              "value": 0.52
+            },
+            {
+              "year": 1997,
+              "value": 0.56
+            },
+            {
+              "year": 1998,
+              "value": 0.376
+            },
+            {
+              "year": 1999,
+              "value": 0.443
+            },
+            {
+              "year": 2000,
+              "value": 0.511
+            },
+            {
+              "year": 2001,
+              "value": 0.578
+            },
+            {
+              "year": 2002,
+              "value": 0.646
+            },
+            {
+              "year": 2003,
+              "value": 0.713
+            },
+            {
+              "year": 2004,
+              "value": 0.78
+            },
+            {
+              "year": 2005,
+              "value": 0.848
+            },
+            {
+              "year": 2006,
+              "value": 0.915
+            },
+            {
+              "year": 2007,
+              "value": 0.983
+            },
+            {
+              "year": 2008,
+              "value": 1.05
+            },
+            {
+              "year": 2009,
+              "value": 0.9
+            },
+            {
+              "year": 2010,
+              "value": 1.025
+            },
+            {
+              "year": 2011,
+              "value": 1.15
+            },
+            {
+              "year": 2012,
+              "value": 1.275
+            },
+            {
+              "year": 2013,
+              "value": 1.4
+            },
+            {
+              "year": 2014,
+              "value": 1.442
+            },
+            {
+              "year": 2015,
+              "value": 1.483
+            },
+            {
+              "year": 2016,
+              "value": 1.525
+            },
+            {
+              "year": 2017,
+              "value": 1.567
+            },
+            {
+              "year": 2018,
+              "value": 1.608
+            },
+            {
+              "year": 2019,
+              "value": 1.65
+            },
+            {
+              "year": 2020,
+              "value": 1.64
+            },
+            {
+              "year": 2021,
+              "value": 1.683
+            },
+            {
+              "year": 2022,
+              "value": 1.727
+            },
+            {
+              "year": 2023,
+              "value": 1.77
+            },
+            {
+              "year": 2024,
+              "value": 1.813
+            },
+            {
+              "year": 2025,
+              "value": 1.857
+            },
+            {
+              "year": 2026,
+              "value": 1.9
+            },
+            {
+              "year": 2027,
+              "value": 1.95
+            },
+            {
+              "year": 2028,
+              "value": 2
+            },
+            {
+              "year": 2029,
+              "value": 2.05
+            },
+            {
+              "year": 2030,
+              "value": 2.1
+            },
+            {
+              "year": 2031,
+              "value": 2.15
+            }
+          ]
+        },
+        {
+          "id": "growth",
+          "title": "// GDP GROWTH %",
+          "type": "bar",
+          "color": "#3dff9a",
+          "negativeColor": "#f56c6c",
+          "valueSuffix": "%",
+          "points": [
+            {
+              "year": 2000,
+              "value": 4.5
+            },
+            {
+              "year": 2001,
+              "value": 4.3
+            },
+            {
+              "year": 2002,
+              "value": 7.2
+            },
+            {
+              "year": 2003,
+              "value": 2.9
+            },
+            {
+              "year": 2004,
+              "value": 4.9
+            },
+            {
+              "year": 2005,
+              "value": 3.9
+            },
+            {
+              "year": 2006,
+              "value": 5.2
+            },
+            {
+              "year": 2007,
+              "value": 5.5
+            },
+            {
+              "year": 2008,
+              "value": 2.8
+            },
+            {
+              "year": 2009,
+              "value": 0.8
+            },
+            {
+              "year": 2010,
+              "value": 6.5
+            },
+            {
+              "year": 2011,
+              "value": 3.7
+            },
+            {
+              "year": 2012,
+              "value": 2.4
+            },
+            {
+              "year": 2013,
+              "value": 3.2
+            },
+            {
+              "year": 2014,
+              "value": 3.3
+            },
+            {
+              "year": 2015,
+              "value": 2.8
+            },
+            {
+              "year": 2016,
+              "value": 2.9
+            },
+            {
+              "year": 2017,
+              "value": 3.2
+            },
+            {
+              "year": 2018,
+              "value": 2.9
+            },
+            {
+              "year": 2019,
+              "value": 2.2
+            },
+            {
+              "year": 2020,
+              "value": -0.7
+            },
+            {
+              "year": 2021,
+              "value": 4.3
+            },
+            {
+              "year": 2022,
+              "value": 2.6
+            },
+            {
+              "year": 2023,
+              "value": 1.4
+            },
+            {
+              "year": 2024,
+              "value": 2
+            },
+            {
+              "year": 2025,
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "inflation",
+          "title": "// INFLATION %",
+          "type": "line",
+          "color": "#e6a23c",
+          "valueSuffix": "%",
+          "points": [
+            {
+              "year": 1980,
+              "value": 23
+            },
+            {
+              "year": 1981,
+              "value": 21
+            },
+            {
+              "year": 1982,
+              "value": 14.5
+            },
+            {
+              "year": 1983,
+              "value": 12
+            },
+            {
+              "year": 1984,
+              "value": 9.5
+            },
+            {
+              "year": 1985,
+              "value": 7
+            },
+            {
+              "year": 1986,
+              "value": 4.89
+            },
+            {
+              "year": 1987,
+              "value": 5.3
+            },
+            {
+              "year": 1988,
+              "value": 4.97
+            },
+            {
+              "year": 1989,
+              "value": 4.21
+            },
+            {
+              "year": 1990,
+              "value": 3.72
+            },
+            {
+              "year": 1991,
+              "value": 3.94
+            },
+            {
+              "year": 1992,
+              "value": 4.68
+            },
+            {
+              "year": 1993,
+              "value": 5.25
+            },
+            {
+              "year": 1994,
+              "value": 5.13
+            },
+            {
+              "year": 1995,
+              "value": 4.43
+            },
+            {
+              "year": 1996,
+              "value": 3.79
+            },
+            {
+              "year": 1997,
+              "value": 3.8
+            },
+            {
+              "year": 1998,
+              "value": 4.46
+            },
+            {
+              "year": 1999,
+              "value": 3.2
+            },
+            {
+              "year": 2000,
+              "value": 3.2
+            },
+            {
+              "year": 2001,
+              "value": 3.2
+            },
+            {
+              "year": 2002,
+              "value": 3.2
+            },
+            {
+              "year": 2003,
+              "value": 3.2
+            },
+            {
+              "year": 2004,
+              "value": 3.2
+            },
+            {
+              "year": 2005,
+              "value": 3.2
+            },
+            {
+              "year": 2006,
+              "value": 3.2
+            },
+            {
+              "year": 2007,
+              "value": 3.2
+            },
+            {
+              "year": 2008,
+              "value": 3.2
+            },
+            {
+              "year": 2009,
+              "value": 2.8
+            },
+            {
+              "year": 2010,
+              "value": 1.5
+            },
+            {
+              "year": 2011,
+              "value": 1.8
+            },
+            {
+              "year": 2012,
+              "value": 2.1
+            },
+            {
+              "year": 2013,
+              "value": 1.5
+            },
+            {
+              "year": 2014,
+              "value": 1.8
+            },
+            {
+              "year": 2015,
+              "value": 2.1
+            },
+            {
+              "year": 2016,
+              "value": 2.5
+            },
+            {
+              "year": 2017,
+              "value": 2.5
+            },
+            {
+              "year": 2018,
+              "value": 2.5
+            },
+            {
+              "year": 2019,
+              "value": 2.5
+            },
+            {
+              "year": 2020,
+              "value": 2.5
+            },
+            {
+              "year": 2021,
+              "value": 2.5
+            },
+            {
+              "year": 2022,
+              "value": 5.1
+            },
+            {
+              "year": 2023,
+              "value": 3.6
+            },
+            {
+              "year": 2024,
+              "value": 2.3
+            },
+            {
+              "year": 2025,
+              "value": 2.5
+            },
+            {
+              "year": 2026,
+              "value": 2.5
+            },
+            {
+              "year": 2027,
+              "value": 2.5
+            },
+            {
+              "year": 2028,
+              "value": 2.5
+            },
+            {
+              "year": 2029,
+              "value": 2.5
+            },
+            {
+              "year": 2030,
+              "value": 2.5
+            },
+            {
+              "year": 2031,
+              "value": 2.5
+            }
+          ]
+        }
+      ],
+      "fiscalTrade": [
+        {
+          "label": "FISCAL BALANCE (% GDP)",
+          "value": "-1.5%",
+          "note": "2026",
+          "tone": "negative"
+        },
+        {
+          "label": "CURRENT ACCOUNT (% GDP)",
+          "value": "5.6%",
+          "note": "2026",
+          "tone": "positive"
+        },
+        {
+          "label": "TRADE (% GDP)",
+          "value": "86.4%",
+          "note": "2025",
+          "tone": "neutral"
+        },
+        {
+          "label": "FDI (% GDP)",
+          "value": "0.8%",
+          "note": "2025",
+          "tone": "neutral"
+        },
+        {
+          "label": "GOV REVENUE (% GDP)",
+          "value": "25.8%",
+          "note": "2024",
+          "tone": "neutral"
+        },
+        {
+          "label": "GINI INDEX",
+          "value": "32.9",
+          "tone": "positive"
+        }
+      ],
+      "additional": [
+        {
+          "label": "GNI/CAPITA",
+          "value": ",880",
+          "tone": "neutral"
+        },
+        {
+          "label": "GROSS SAVINGS (% GDP)",
+          "value": "35.6%",
+          "tone": "neutral"
+        },
+        {
+          "label": "LENDING RATE",
+          "value": "4.2%",
+          "tone": "neutral"
+        },
+        {
+          "label": "EXTERNAL DEBT",
+          "value": "—",
+          "tone": "neutral"
+        },
+        {
+          "label": "INCOME SHARE",
+          "value": "Top 10%: 25.0% / Bot 10%: 2.9%",
+          "tone": "neutral"
+        }
+      ],
+      "currency": {
+        "code": "KRW (₩)",
+        "name": "South Korean won",
+        "rates": [
+          {
+            "quote": "CNY",
+            "rate": 0.00466
+          },
+          {
+            "quote": "EUR",
+            "rate": 0.00061
+          },
+          {
+            "quote": "GBP",
+            "rate": 0.00052
+          },
+          {
+            "quote": "JPY",
+            "rate": 0.1127
+          },
+          {
+            "quote": "USD",
+            "rate": 0.00069
+          }
+        ]
+      }
+    },
+    "trade": {
+      "metrics": [
+        {
+          "label": "EXPORTS % GDP",
+          "value": "45.8%"
+        },
+        {
+          "label": "IMPORTS % GDP",
+          "value": "40.6%"
+        }
+      ],
+      "balanceChart": {
+        "id": "trade-balance",
+        "title": "// TRADE BALANCE (% GDP)",
+        "valueSuffix": "%",
+        "ticks": [
+          2000,
+          2004,
+          2007,
+          2010,
+          2012,
+          2014,
+          2016,
+          2018,
+          2021,
+          2025
+        ],
+        "lines": [
+          {
+            "id": "exports",
+            "label": "Exports",
+            "color": "#3dff9a",
+            "points": [
+              {
+                "year": 2000,
+                "value": 40.5
+              },
+              {
+                "year": 2001,
+                "value": 38
+              },
+              {
+                "year": 2002,
+                "value": 36.5
+              },
+              {
+                "year": 2003,
+                "value": 36.8
+              },
+              {
+                "year": 2004,
+                "value": 40.2
+              },
+              {
+                "year": 2005,
+                "value": 38.5
+              },
+              {
+                "year": 2006,
+                "value": 39
+              },
+              {
+                "year": 2007,
+                "value": 40.5
+              },
+              {
+                "year": 2008,
+                "value": 48.5
+              },
+              {
+                "year": 2009,
+                "value": 46
+              },
+              {
+                "year": 2010,
+                "value": 48
+              },
+              {
+                "year": 2011,
+                "value": 52.5
+              },
+              {
+                "year": 2012,
+                "value": 53
+              },
+              {
+                "year": 2013,
+                "value": 52
+              },
+              {
+                "year": 2014,
+                "value": 50
+              },
+              {
+                "year": 2015,
+                "value": 45.5
+              },
+              {
+                "year": 2016,
+                "value": 42
+              },
+              {
+                "year": 2017,
+                "value": 42.5
+              },
+              {
+                "year": 2018,
+                "value": 43
+              },
+              {
+                "year": 2019,
+                "value": 40
+              },
+              {
+                "year": 2020,
+                "value": 36.5
+              },
+              {
+                "year": 2021,
+                "value": 42
+              },
+              {
+                "year": 2022,
+                "value": 48
+              },
+              {
+                "year": 2023,
+                "value": 44
+              },
+              {
+                "year": 2024,
+                "value": 44.5
+              },
+              {
+                "year": 2025,
+                "value": 45.8
+              }
+            ]
+          },
+          {
+            "id": "imports",
+            "label": "Imports",
+            "color": "#5dade2",
+            "points": [
+              {
+                "year": 2000,
+                "value": 36
+              },
+              {
+                "year": 2001,
+                "value": 34.5
+              },
+              {
+                "year": 2002,
+                "value": 33
+              },
+              {
+                "year": 2003,
+                "value": 34
+              },
+              {
+                "year": 2004,
+                "value": 36.5
+              },
+              {
+                "year": 2005,
+                "value": 35
+              },
+              {
+                "year": 2006,
+                "value": 36
+              },
+              {
+                "year": 2007,
+                "value": 37.5
+              },
+              {
+                "year": 2008,
+                "value": 48
+              },
+              {
+                "year": 2009,
+                "value": 41
+              },
+              {
+                "year": 2010,
+                "value": 44.5
+              },
+              {
+                "year": 2011,
+                "value": 50.5
+              },
+              {
+                "year": 2012,
+                "value": 49.5
+              },
+              {
+                "year": 2013,
+                "value": 46.5
+              },
+              {
+                "year": 2014,
+                "value": 44
+              },
+              {
+                "year": 2015,
+                "value": 38.5
+              },
+              {
+                "year": 2016,
+                "value": 35
+              },
+              {
+                "year": 2017,
+                "value": 37
+              },
+              {
+                "year": 2018,
+                "value": 38.5
+              },
+              {
+                "year": 2019,
+                "value": 37
+              },
+              {
+                "year": 2020,
+                "value": 33.5
+              },
+              {
+                "year": 2021,
+                "value": 40
+              },
+              {
+                "year": 2022,
+                "value": 48.5
+              },
+              {
+                "year": 2023,
+                "value": 42
+              },
+              {
+                "year": 2024,
+                "value": 41
+              },
+              {
+                "year": 2025,
+                "value": 40.6
+              }
+            ]
+          }
+        ]
+      },
+      "merchandise": [
+        {
+          "label": "MERCH. EXPORTS",
+          "value": ".3B"
+        },
+        {
+          "label": "MERCH. IMPORTS",
+          "value": ".9B"
+        },
+        {
+          "label": "FDI NET INFLOWS",
+          "value": ".8B"
+        },
+        {
+          "label": "REMITTANCES",
+          "value": ".1B"
+        }
+      ],
+      "transport": [
+        {
+          "label": "CONTAINER PORT (TEU)",
+          "value": "32M"
+        },
+        {
+          "label": "AIR PASSENGERS",
+          "value": "76M"
+        }
+      ]
+    },
+    "society": {
+      "metrics": [
+        {
+          "label": "POPULATION",
+          "value": "51.7M",
+          "tone": "neutral"
+        },
+        {
+          "label": "GROWTH",
+          "value": "-0.1%",
+          "tone": "negative"
+        },
+        {
+          "label": "LIFE EXPECT.",
+          "value": "83.6yr",
+          "tone": "neutral"
+        }
+      ],
+      "demographics": [
+        {
+          "label": "DENSITY",
+          "value": "530/km²"
+        },
+        {
+          "label": "AREA",
+          "value": "100,210 km²"
+        },
+        {
+          "label": "URBANIZATION",
+          "value": "81.2%",
+          "bar": {
+            "pct": 81.2,
+            "color": "#5dade2"
+          }
+        },
+        {
+          "label": "FERTILITY RATE",
+          "value": "0.75"
+        },
+        {
+          "label": "NET MIGRATION",
+          "value": "66K"
+        },
+        {
+          "label": "POP 65+",
+          "value": "20.3%",
+          "bar": {
+            "pct": 20.3,
+            "color": "#e6a23c"
+          }
+        }
+      ],
+      "populationTrend": {
+        "id": "population-trend",
+        "title": "// POPULATION TREND",
+        "valueSuffix": "M",
+        "ticks": [
+          2000,
+          2004,
+          2007,
+          2010,
+          2013,
+          2016,
+          2018,
+          2021,
+          2025
+        ],
+        "lines": [
+          {
+            "id": "population",
+            "label": "Population",
+            "color": "#5dade2",
+            "points": [
+              {
+                "year": 2000,
+                "value": 47
+              },
+              {
+                "year": 2001,
+                "value": 47.3
+              },
+              {
+                "year": 2002,
+                "value": 47.6
+              },
+              {
+                "year": 2003,
+                "value": 47.9
+              },
+              {
+                "year": 2004,
+                "value": 48.1
+              },
+              {
+                "year": 2005,
+                "value": 48.3
+              },
+              {
+                "year": 2006,
+                "value": 48.5
+              },
+              {
+                "year": 2007,
+                "value": 48.7
+              },
+              {
+                "year": 2008,
+                "value": 49
+              },
+              {
+                "year": 2009,
+                "value": 49.2
+              },
+              {
+                "year": 2010,
+                "value": 49.4
+              },
+              {
+                "year": 2011,
+                "value": 49.8
+              },
+              {
+                "year": 2012,
+                "value": 50
+              },
+              {
+                "year": 2013,
+                "value": 50.2
+              },
+              {
+                "year": 2014,
+                "value": 50.4
+              },
+              {
+                "year": 2015,
+                "value": 50.6
+              },
+              {
+                "year": 2016,
+                "value": 51
+              },
+              {
+                "year": 2017,
+                "value": 51.2
+              },
+              {
+                "year": 2018,
+                "value": 51.4
+              },
+              {
+                "year": 2019,
+                "value": 51.65
+              },
+              {
+                "year": 2020,
+                "value": 51.8
+              },
+              {
+                "year": 2021,
+                "value": 51.7
+              },
+              {
+                "year": 2022,
+                "value": 51.7
+              },
+              {
+                "year": 2023,
+                "value": 51.7
+              },
+              {
+                "year": 2024,
+                "value": 51.7
+              },
+              {
+                "year": 2025,
+                "value": 51.7
+              }
+            ]
+          }
+        ]
+      },
+      "health": [
+        {
+          "label": "HEALTH EXP (% GDP)",
+          "value": "8.7%"
+        },
+        {
+          "label": "PHYSICIANS/1,000",
+          "value": "2.61"
+        },
+        {
+          "label": "MATERNAL MORTALITY",
+          "value": "4/100K"
+        },
+        {
+          "label": "INFANT MORTALITY",
+          "value": "2.8/1,000",
+          "bar": {
+            "pct": 8,
+            "color": "#3dff9a"
+          }
+        },
+        {
+          "label": "IMMUNIZATION (MEASLES)",
+          "value": "97.0%",
+          "bar": {
+            "pct": 97,
+            "color": "#3dff9a"
+          }
+        }
+      ],
+      "education": [
+        {
+          "label": "EDUCATION EXP (% GDP)",
+          "value": "5.4%"
+        },
+        {
+          "label": "LITERACY",
+          "value": "98.0%",
+          "bar": {
+            "pct": 98,
+            "color": "#5dade2"
+          }
+        },
+        {
+          "label": "TERTIARY ENROLLMENT",
+          "value": "111.9%"
+        },
+        {
+          "label": "PRIMARY COMPLETION",
+          "value": "102.9%",
+          "bar": {
+            "pct": 100,
+            "color": "#3dff9a"
+          }
+        }
+      ],
+      "connectivity": [
+        {
+          "label": "INTERNET USERS",
+          "value": "97.9%",
+          "bar": {
+            "pct": 97.9,
+            "color": "#5dade2"
+          }
+        },
+        {
+          "label": "MOBILE SUBS/100",
+          "value": "173"
+        },
+        {
+          "label": "FIXED BROADBAND/100",
+          "value": "47.8"
+        }
+      ]
+    },
+    "demographics": {
+      "ageStructure": {
+        "id": "age-structure",
+        "title": "// POPULATION AGE STRUCTURE (%)",
+        "valueSuffix": "%",
+        "ticks": [
+          2000,
+          2004,
+          2007,
+          2010,
+          2013,
+          2016,
+          2018,
+          2021,
+          2025
+        ],
+        "lines": [
+          {
+            "id": "age-0-14",
+            "label": "0-14",
+            "color": "#3dff9a",
+            "points": [
+              {
+                "year": 2000,
+                "value": 21.1
+              },
+              {
+                "year": 2001,
+                "value": 20.8
+              },
+              {
+                "year": 2002,
+                "value": 20.4
+              },
+              {
+                "year": 2003,
+                "value": 20
+              },
+              {
+                "year": 2004,
+                "value": 19.6
+              },
+              {
+                "year": 2005,
+                "value": 19.1
+              },
+              {
+                "year": 2006,
+                "value": 18.6
+              },
+              {
+                "year": 2007,
+                "value": 18.1
+              },
+              {
+                "year": 2008,
+                "value": 17.6
+              },
+              {
+                "year": 2009,
+                "value": 17.1
+              },
+              {
+                "year": 2010,
+                "value": 16.5
+              },
+              {
+                "year": 2011,
+                "value": 16
+              },
+              {
+                "year": 2012,
+                "value": 15.5
+              },
+              {
+                "year": 2013,
+                "value": 15
+              },
+              {
+                "year": 2014,
+                "value": 14.5
+              },
+              {
+                "year": 2015,
+                "value": 14
+              },
+              {
+                "year": 2016,
+                "value": 13.5
+              },
+              {
+                "year": 2017,
+                "value": 13.1
+              },
+              {
+                "year": 2018,
+                "value": 12.7
+              },
+              {
+                "year": 2019,
+                "value": 12.3
+              },
+              {
+                "year": 2020,
+                "value": 12
+              },
+              {
+                "year": 2021,
+                "value": 11.7
+              },
+              {
+                "year": 2022,
+                "value": 11.4
+              },
+              {
+                "year": 2023,
+                "value": 11.2
+              },
+              {
+                "year": 2024,
+                "value": 11.1
+              },
+              {
+                "year": 2025,
+                "value": 11
+              }
+            ]
+          },
+          {
+            "id": "age-15-64",
+            "label": "15-64",
+            "color": "#5dade2",
+            "points": [
+              {
+                "year": 2000,
+                "value": 71.7
+              },
+              {
+                "year": 2001,
+                "value": 71.8
+              },
+              {
+                "year": 2002,
+                "value": 71.9
+              },
+              {
+                "year": 2003,
+                "value": 72
+              },
+              {
+                "year": 2004,
+                "value": 72.1
+              },
+              {
+                "year": 2005,
+                "value": 72.2
+              },
+              {
+                "year": 2006,
+                "value": 72.3
+              },
+              {
+                "year": 2007,
+                "value": 72.4
+              },
+              {
+                "year": 2008,
+                "value": 72.5
+              },
+              {
+                "year": 2009,
+                "value": 72.6
+              },
+              {
+                "year": 2010,
+                "value": 72.8
+              },
+              {
+                "year": 2011,
+                "value": 72.8
+              },
+              {
+                "year": 2012,
+                "value": 72.8
+              },
+              {
+                "year": 2013,
+                "value": 72.7
+              },
+              {
+                "year": 2014,
+                "value": 72.6
+              },
+              {
+                "year": 2015,
+                "value": 72.5
+              },
+              {
+                "year": 2016,
+                "value": 72.3
+              },
+              {
+                "year": 2017,
+                "value": 72
+              },
+              {
+                "year": 2018,
+                "value": 71.7
+              },
+              {
+                "year": 2019,
+                "value": 71.3
+              },
+              {
+                "year": 2020,
+                "value": 70.8
+              },
+              {
+                "year": 2021,
+                "value": 70.3
+              },
+              {
+                "year": 2022,
+                "value": 69.8
+              },
+              {
+                "year": 2023,
+                "value": 69.3
+              },
+              {
+                "year": 2024,
+                "value": 68.9
+              },
+              {
+                "year": 2025,
+                "value": 68.5
+              }
+            ]
+          },
+          {
+            "id": "age-65",
+            "label": "65+",
+            "color": "#e6a23c",
+            "points": [
+              {
+                "year": 2000,
+                "value": 7.2
+              },
+              {
+                "year": 2001,
+                "value": 7.4
+              },
+              {
+                "year": 2002,
+                "value": 7.7
+              },
+              {
+                "year": 2003,
+                "value": 8
+              },
+              {
+                "year": 2004,
+                "value": 8.3
+              },
+              {
+                "year": 2005,
+                "value": 8.7
+              },
+              {
+                "year": 2006,
+                "value": 9.1
+              },
+              {
+                "year": 2007,
+                "value": 9.5
+              },
+              {
+                "year": 2008,
+                "value": 9.9
+              },
+              {
+                "year": 2009,
+                "value": 10.3
+              },
+              {
+                "year": 2010,
+                "value": 10.7
+              },
+              {
+                "year": 2011,
+                "value": 11.2
+              },
+              {
+                "year": 2012,
+                "value": 11.7
+              },
+              {
+                "year": 2013,
+                "value": 12.3
+              },
+              {
+                "year": 2014,
+                "value": 12.9
+              },
+              {
+                "year": 2015,
+                "value": 13.5
+              },
+              {
+                "year": 2016,
+                "value": 14.2
+              },
+              {
+                "year": 2017,
+                "value": 14.9
+              },
+              {
+                "year": 2018,
+                "value": 15.6
+              },
+              {
+                "year": 2019,
+                "value": 16.4
+              },
+              {
+                "year": 2020,
+                "value": 17.2
+              },
+              {
+                "year": 2021,
+                "value": 18
+              },
+              {
+                "year": 2022,
+                "value": 18.8
+              },
+              {
+                "year": 2023,
+                "value": 19.5
+              },
+              {
+                "year": 2024,
+                "value": 20
+              },
+              {
+                "year": 2025,
+                "value": 20.5
+              }
+            ]
+          }
+        ]
+      },
+      "birthDeath": {
+        "id": "birth-death",
+        "title": "// BIRTH VS DEATH RATE (PER 1,000)",
+        "valueSuffix": "",
+        "ticks": [
+          2000,
+          2004,
+          2007,
+          2010,
+          2012,
+          2014,
+          2016,
+          2018,
+          2021,
+          2024
+        ],
+        "lines": [
+          {
+            "id": "birth",
+            "label": "Birth Rate",
+            "color": "#3dff9a",
+            "points": [
+              {
+                "year": 2000,
+                "value": 13.4
+              },
+              {
+                "year": 2001,
+                "value": 11.6
+              },
+              {
+                "year": 2002,
+                "value": 10.3
+              },
+              {
+                "year": 2003,
+                "value": 10.2
+              },
+              {
+                "year": 2004,
+                "value": 9.8
+              },
+              {
+                "year": 2005,
+                "value": 9
+              },
+              {
+                "year": 2006,
+                "value": 9.2
+              },
+              {
+                "year": 2007,
+                "value": 10
+              },
+              {
+                "year": 2008,
+                "value": 9.4
+              },
+              {
+                "year": 2009,
+                "value": 9
+              },
+              {
+                "year": 2010,
+                "value": 9.4
+              },
+              {
+                "year": 2011,
+                "value": 9.4
+              },
+              {
+                "year": 2012,
+                "value": 9.6
+              },
+              {
+                "year": 2013,
+                "value": 8.6
+              },
+              {
+                "year": 2014,
+                "value": 8.6
+              },
+              {
+                "year": 2015,
+                "value": 8.6
+              },
+              {
+                "year": 2016,
+                "value": 7.9
+              },
+              {
+                "year": 2017,
+                "value": 7
+              },
+              {
+                "year": 2018,
+                "value": 6.4
+              },
+              {
+                "year": 2019,
+                "value": 5.9
+              },
+              {
+                "year": 2020,
+                "value": 5.3
+              },
+              {
+                "year": 2021,
+                "value": 5.1
+              },
+              {
+                "year": 2022,
+                "value": 4.9
+              },
+              {
+                "year": 2023,
+                "value": 4.5
+              },
+              {
+                "year": 2024,
+                "value": 4.7
+              }
+            ]
+          },
+          {
+            "id": "death",
+            "label": "Death Rate",
+            "color": "#f56c6c",
+            "points": [
+              {
+                "year": 2000,
+                "value": 5.2
+              },
+              {
+                "year": 2001,
+                "value": 5.1
+              },
+              {
+                "year": 2002,
+                "value": 5.1
+              },
+              {
+                "year": 2003,
+                "value": 5.1
+              },
+              {
+                "year": 2004,
+                "value": 5
+              },
+              {
+                "year": 2005,
+                "value": 5
+              },
+              {
+                "year": 2006,
+                "value": 4.9
+              },
+              {
+                "year": 2007,
+                "value": 4.9
+              },
+              {
+                "year": 2008,
+                "value": 5
+              },
+              {
+                "year": 2009,
+                "value": 5
+              },
+              {
+                "year": 2010,
+                "value": 5.1
+              },
+              {
+                "year": 2011,
+                "value": 5.1
+              },
+              {
+                "year": 2012,
+                "value": 5.3
+              },
+              {
+                "year": 2013,
+                "value": 5.3
+              },
+              {
+                "year": 2014,
+                "value": 5.3
+              },
+              {
+                "year": 2015,
+                "value": 5.4
+              },
+              {
+                "year": 2016,
+                "value": 5.5
+              },
+              {
+                "year": 2017,
+                "value": 5.6
+              },
+              {
+                "year": 2018,
+                "value": 5.7
+              },
+              {
+                "year": 2019,
+                "value": 5.7
+              },
+              {
+                "year": 2020,
+                "value": 5.9
+              },
+              {
+                "year": 2021,
+                "value": 6.2
+              },
+              {
+                "year": 2022,
+                "value": 6.8
+              },
+              {
+                "year": 2023,
+                "value": 6.6
+              },
+              {
+                "year": 2024,
+                "value": 6.7
+              }
+            ]
+          }
+        ]
+      },
+      "keyIndicators": [
+        {
+          "label": "YOUTH UNEMP. 15-24",
+          "value": "6.7%",
+          "note": "Total: 2.7%"
+        },
+        {
+          "label": "NET MIGRATION",
+          "value": "66K"
+        },
+        {
+          "label": "SECONDARY ENROLLMENT",
+          "value": "96.3%"
+        },
+        {
+          "label": "FERTILITY RATE",
+          "value": "0.75"
+        }
+      ],
+      "urbanization": {
+        "id": "urbanization",
+        "title": "// URBANIZATION TREND (%)",
+        "valueSuffix": "%",
+        "ticks": [
+          2000,
+          2004,
+          2007,
+          2010,
+          2013,
+          2016,
+          2018,
+          2021,
+          2025
+        ],
+        "lines": [
+          {
+            "id": "urban",
+            "label": "Urban",
+            "color": "#5dade2",
+            "points": [
+              {
+                "year": 2000,
+                "value": 79.6
+              },
+              {
+                "year": 2001,
+                "value": 80
+              },
+              {
+                "year": 2002,
+                "value": 80.4
+              },
+              {
+                "year": 2003,
+                "value": 80.8
+              },
+              {
+                "year": 2004,
+                "value": 81.1
+              },
+              {
+                "year": 2005,
+                "value": 81.3
+              },
+              {
+                "year": 2006,
+                "value": 81.5
+              },
+              {
+                "year": 2007,
+                "value": 81.7
+              },
+              {
+                "year": 2008,
+                "value": 81.9
+              },
+              {
+                "year": 2009,
+                "value": 82
+              },
+              {
+                "year": 2010,
+                "value": 81.9
+              },
+              {
+                "year": 2011,
+                "value": 81.7
+              },
+              {
+                "year": 2012,
+                "value": 81.5
+              },
+              {
+                "year": 2013,
+                "value": 81.4
+              },
+              {
+                "year": 2014,
+                "value": 81.3
+              },
+              {
+                "year": 2015,
+                "value": 81.3
+              },
+              {
+                "year": 2016,
+                "value": 81.4
+              },
+              {
+                "year": 2017,
+                "value": 81.4
+              },
+              {
+                "year": 2018,
+                "value": 81.5
+              },
+              {
+                "year": 2019,
+                "value": 81.4
+              },
+              {
+                "year": 2020,
+                "value": 81.4
+              },
+              {
+                "year": 2021,
+                "value": 81.4
+              },
+              {
+                "year": 2022,
+                "value": 81.4
+              },
+              {
+                "year": 2023,
+                "value": 81.4
+              },
+              {
+                "year": 2024,
+                "value": 81.3
+              },
+              {
+                "year": 2025,
+                "value": 81.2
+              }
+            ]
+          }
+        ]
+      },
+      "fertility": {
+        "id": "fertility",
+        "title": "// FERTILITY RATE TREND",
+        "valueSuffix": "",
+        "ticks": [
+          2000,
+          2004,
+          2007,
+          2010,
+          2012,
+          2014,
+          2016,
+          2018,
+          2021,
+          2024
+        ],
+        "lines": [
+          {
+            "id": "fertility",
+            "label": "Fertility",
+            "color": "#3dff9a",
+            "points": [
+              {
+                "year": 2000,
+                "value": 1.48
+              },
+              {
+                "year": 2001,
+                "value": 1.3
+              },
+              {
+                "year": 2002,
+                "value": 1.17
+              },
+              {
+                "year": 2003,
+                "value": 1.18
+              },
+              {
+                "year": 2004,
+                "value": 1.16
+              },
+              {
+                "year": 2005,
+                "value": 1.08
+              },
+              {
+                "year": 2006,
+                "value": 1.12
+              },
+              {
+                "year": 2007,
+                "value": 1.25
+              },
+              {
+                "year": 2008,
+                "value": 1.19
+              },
+              {
+                "year": 2009,
+                "value": 1.15
+              },
+              {
+                "year": 2010,
+                "value": 1.23
+              },
+              {
+                "year": 2011,
+                "value": 1.24
+              },
+              {
+                "year": 2012,
+                "value": 1.3
+              },
+              {
+                "year": 2013,
+                "value": 1.19
+              },
+              {
+                "year": 2014,
+                "value": 1.21
+              },
+              {
+                "year": 2015,
+                "value": 1.24
+              },
+              {
+                "year": 2016,
+                "value": 1.17
+              },
+              {
+                "year": 2017,
+                "value": 1.05
+              },
+              {
+                "year": 2018,
+                "value": 0.98
+              },
+              {
+                "year": 2019,
+                "value": 0.92
+              },
+              {
+                "year": 2020,
+                "value": 0.84
+              },
+              {
+                "year": 2021,
+                "value": 0.81
+              },
+              {
+                "year": 2022,
+                "value": 0.78
+              },
+              {
+                "year": 2023,
+                "value": 0.72
+              },
+              {
+                "year": 2024,
+                "value": 0.75
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "security": {
+      "assessment": "While South Korea is generally considered safe, the potential for unrest and regional conflict poses a moderate security risk. The government must remain vigilant in addressing public concerns and maintaining stability.",
+      "threatScore": {
+        "value": 20,
+        "note": "→ Stable"
+      },
+      "conflict": {
+        "value": 20,
+        "note": "Security: 30"
+      },
+      "threatVectors": [
+        {
+          "label": "UNREST",
+          "value": 30,
+          "color": "#e6a23c"
+        },
+        {
+          "label": "CONFLICT",
+          "value": 20,
+          "color": "#f56c6c"
+        },
+        {
+          "label": "SECURITY",
+          "value": 30,
+          "color": "#5dade2"
+        },
+        {
+          "label": "INFORMATION",
+          "value": 30,
+          "color": "#a78bfa"
+        }
+      ],
+      "eventVolume": {
+        "id": "event-volume",
+        "title": "// EVENT VOLUME (7 DAYS)",
+        "valueSuffix": "",
+        "ticks": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "lines": [
+          {
+            "id": "events",
+            "label": "Events",
+            "color": "#3dff9a",
+            "points": [
+              {
+                "year": 1,
+                "value": 0
+              },
+              {
+                "year": 2,
+                "value": 0
+              },
+              {
+                "year": 3,
+                "value": 0
+              },
+              {
+                "year": 4,
+                "value": 1
+              },
+              {
+                "year": 5,
+                "value": 0
+              },
+              {
+                "year": 6,
+                "value": 0
+              },
+              {
+                "year": 7,
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "militaryProximity": [
+        {
+          "name": "함양대대",
+          "type": "base",
+          "distanceKm": 43
+        },
+        {
+          "name": "국방병참국 김천 잉여재산처리처",
+          "type": "depot",
+          "distanceKm": 53
+        },
+        {
+          "name": "국군수송사령부 제 3철도대 예하 전주역 TMO사무소",
+          "type": "office",
+          "distanceKm": 54
+        },
+        {
+          "name": "제35보병사단",
+          "type": "base",
+          "distanceKm": 55
+        },
+        {
+          "name": "전주대대",
+          "type": "base",
+          "distanceKm": 56
+        }
+      ],
+      "militaryMetrics": [
+        {
+          "label": "ARMED FORCES",
+          "value": "569K"
+        },
+        {
+          "label": "FORCES % LABOR",
+          "value": "2.0%"
+        },
+        {
+          "label": "MIL. SPENDING",
+          "value": ".6B"
+        },
+        {
+          "label": "BATTLE DEATHS",
+          "value": "—"
+        },
+        {
+          "label": "HOMICIDES/100K",
+          "value": "0.5",
+          "tone": "positive"
+        },
+        {
+          "label": "TB/100K",
+          "value": "35"
+        }
+      ],
+      "spendingTrend": {
+        "id": "mil-spend",
+        "title": "// MILITARY SPENDING TREND",
+        "valueSuffix": "B",
+        "valuePrefix": "$",
+        "ticks": [
+          2000,
+          2004,
+          2007,
+          2010,
+          2012,
+          2014,
+          2016,
+          2018,
+          2021,
+          2024
+        ],
+        "lines": [
+          {
+            "id": "spend",
+            "label": "Spending",
+            "color": "#f56c6c",
+            "points": [
+              {
+                "year": 2000,
+                "value": 13.8
+              },
+              {
+                "year": 2001,
+                "value": 13
+              },
+              {
+                "year": 2002,
+                "value": 14.1
+              },
+              {
+                "year": 2003,
+                "value": 15.5
+              },
+              {
+                "year": 2004,
+                "value": 17.8
+              },
+              {
+                "year": 2005,
+                "value": 21
+              },
+              {
+                "year": 2006,
+                "value": 24.5
+              },
+              {
+                "year": 2007,
+                "value": 27
+              },
+              {
+                "year": 2008,
+                "value": 26
+              },
+              {
+                "year": 2009,
+                "value": 24.5
+              },
+              {
+                "year": 2010,
+                "value": 27.5
+              },
+              {
+                "year": 2011,
+                "value": 30.8
+              },
+              {
+                "year": 2012,
+                "value": 31.5
+              },
+              {
+                "year": 2013,
+                "value": 33.8
+              },
+              {
+                "year": 2014,
+                "value": 36
+              },
+              {
+                "year": 2015,
+                "value": 36.5
+              },
+              {
+                "year": 2016,
+                "value": 36.8
+              },
+              {
+                "year": 2017,
+                "value": 39
+              },
+              {
+                "year": 2018,
+                "value": 41.5
+              },
+              {
+                "year": 2019,
+                "value": 43
+              },
+              {
+                "year": 2020,
+                "value": 45.5
+              },
+              {
+                "year": 2021,
+                "value": 50.2
+              },
+              {
+                "year": 2022,
+                "value": 46.5
+              },
+              {
+                "year": 2023,
+                "value": 47
+              },
+              {
+                "year": 2024,
+                "value": 47.6
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "environment": {
+      "forestArea": {
+        "id": "forest-area",
+        "title": "// FOREST AREA (% LAND)",
+        "valueSuffix": "%",
+        "ticks": [
+          2000,
+          2003,
+          2006,
+          2008,
+          2010,
+          2012,
+          2014,
+          2016,
+          2018,
+          2020,
+          2023
+        ],
+        "lines": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "color": "#3dff9a",
+            "points": [
+              {
+                "year": 2000,
+                "value": 65
+              },
+              {
+                "year": 2001,
+                "value": 64.8
+              },
+              {
+                "year": 2002,
+                "value": 64.6
+              },
+              {
+                "year": 2003,
+                "value": 64.4
+              },
+              {
+                "year": 2004,
+                "value": 64.2
+              },
+              {
+                "year": 2005,
+                "value": 64
+              },
+              {
+                "year": 2006,
+                "value": 63.8
+              },
+              {
+                "year": 2007,
+                "value": 63.6
+              },
+              {
+                "year": 2008,
+                "value": 63.5
+              },
+              {
+                "year": 2009,
+                "value": 63.3
+              },
+              {
+                "year": 2010,
+                "value": 63.2
+              },
+              {
+                "year": 2011,
+                "value": 63
+              },
+              {
+                "year": 2012,
+                "value": 62.9
+              },
+              {
+                "year": 2013,
+                "value": 62.8
+              },
+              {
+                "year": 2014,
+                "value": 62.7
+              },
+              {
+                "year": 2015,
+                "value": 62.6
+              },
+              {
+                "year": 2016,
+                "value": 62.5
+              },
+              {
+                "year": 2017,
+                "value": 62.4
+              },
+              {
+                "year": 2018,
+                "value": 62.3
+              },
+              {
+                "year": 2019,
+                "value": 62.2
+              },
+              {
+                "year": 2020,
+                "value": 62.1
+              },
+              {
+                "year": 2021,
+                "value": 62
+              },
+              {
+                "year": 2022,
+                "value": 61.9
+              },
+              {
+                "year": 2023,
+                "value": 61.8
+              }
+            ]
+          }
+        ]
+      },
+      "resources": [
+        {
+          "label": "FRESHWATER WITHDRAW",
+          "value": "45.0%",
+          "tone": "negative"
+        },
+        {
+          "label": "ELECTRICITY ACCESS",
+          "value": "100.0%",
+          "bar": {
+            "pct": 100,
+            "color": "#5dade2"
+          }
+        },
+        {
+          "label": "RENEWABLE ENERGY",
+          "value": "3.6%",
+          "tone": "positive",
+          "bar": {
+            "pct": 3.6,
+            "color": "#3dff9a"
+          }
+        },
+        {
+          "label": "ENERGY/CAPITA",
+          "value": "5439 kg OE"
+        },
+        {
+          "label": "ELECTRICITY/CAPITA",
+          "value": "11K kWh"
+        },
+        {
+          "label": "CO2/CAPITA",
+          "value": "—"
+        }
+      ],
+      "waterSanitation": [
+        {
+          "label": "BASIC DRINKING WATER",
+          "value": "100.0%",
+          "bar": {
+            "pct": 100,
+            "color": "#5dade2"
+          }
+        },
+        {
+          "label": "BASIC SANITATION",
+          "value": "99.7%",
+          "bar": {
+            "pct": 99.7,
+            "color": "#3dff9a"
+          }
+        }
+      ]
+    },
+    "intel": {
+      "totalArticles": 102,
+      "articles": [
+        {
+          "id": "i1",
+          "severity": "CRIT",
+          "title": "Vietnamese massacre victims file 2nd petition with S. Korea's truth commission - The Korea Herald",
+          "source": "The Korea Herald",
+          "age": "5h ago",
+          "ageMinutes": 300
+        },
+        {
+          "id": "i2",
+          "severity": "HIGH",
+          "title": "South Korea advances sanctions case over alleged $6.7bn biofuel cartel - MLex",
+          "source": "MLex",
+          "age": "4h ago",
+          "ageMinutes": 240
+        },
+        {
+          "id": "i3",
+          "severity": "HIGH",
+          "title": "'A whole brand-new country': Korean War vets revisit the nation they helped defend - stripes.com",
+          "source": "stripes.com",
+          "age": "7h ago",
+          "ageMinutes": 420
+        },
+        {
+          "id": "i4",
+          "severity": "MED",
+          "title": "State Hackers Made South Korea's Mandatory Banking Software Into Zero-Day Weapon - Tech Times",
+          "source": "Tech Times",
+          "age": "1h ago",
+          "ageMinutes": 60
+        },
+        {
+          "id": "i5",
+          "severity": "MED",
+          "title": "South Korean army to conduct mass review of weapons at border with North Korea - NK News",
+          "source": "NK News",
+          "age": "5h ago",
+          "ageMinutes": 300
+        },
+        {
+          "id": "i6",
+          "severity": "MED",
+          "title": "South Korean army unit guards DMZ with unloaded weapons, report says - stripes.com",
+          "source": "stripes.com",
+          "age": "6h ago",
+          "ageMinutes": 360
+        },
+        {
+          "id": "i7",
+          "severity": "LOW",
+          "title": "US military drone triggers evacuation near inter-Korean border: Report - Anadolu Ajansı",
+          "source": "Anadolu Ajansı",
+          "age": "4m ago",
+          "ageMinutes": 4
+        },
+        {
+          "id": "i8",
+          "severity": "LOW",
+          "title": "South Korea Picks Hanwha's Arion-SMET for Landmark UGV Acquisition - The Defense Post",
+          "source": "The Defense Post",
+          "age": "31m ago",
+          "ageMinutes": 31
+        },
+        {
+          "id": "i9",
+          "severity": "LOW",
+          "title": "South Korea Certifies Hybrid Post-Quantum Encryption Module as AI Breaks HAWK Algorithm in 60 Hours - Tech Times",
+          "source": "Tech Times",
+          "age": "33m ago",
+          "ageMinutes": 33
+        },
+        {
+          "id": "f1",
+          "severity": "MED",
+          "title": "Seoul expands civil defense drill schedule amid regional tensions - Yonhap",
+          "source": "Yonhap",
+          "age": "2h ago",
+          "ageMinutes": 90
+        },
+        {
+          "id": "f2",
+          "severity": "MED",
+          "title": "Cyber agency flags phishing wave targeting defense contractors - Korea Times",
+          "source": "Korea Times",
+          "age": "3h ago",
+          "ageMinutes": 150
+        },
+        {
+          "id": "f3",
+          "severity": "MED",
+          "title": "Coast guard intercepts suspicious vessel near western sea border - KBS",
+          "source": "KBS",
+          "age": "4h ago",
+          "ageMinutes": 210
+        },
+        {
+          "id": "f4",
+          "severity": "LOW",
+          "title": "Ministry briefs markets on semiconductor export controls - Reuters",
+          "source": "Reuters",
+          "age": "45m ago",
+          "ageMinutes": 45
+        },
+        {
+          "id": "f5",
+          "severity": "LOW",
+          "title": "Incheon airport passenger volumes rebound to pre-pandemic levels - Bloomberg",
+          "source": "Bloomberg",
+          "age": "2h ago",
+          "ageMinutes": 110
+        },
+        {
+          "id": "f6",
+          "severity": "LOW",
+          "title": "Busan port container throughput hits monthly record - JoongAng",
+          "source": "JoongAng",
+          "age": "3h ago",
+          "ageMinutes": 180
+        },
+        {
+          "id": "f7",
+          "severity": "LOW",
+          "title": "Korea Hydro & Nuclear Power updates safety inspection roadmap - Hankyoreh",
+          "source": "Hankyoreh",
+          "age": "4h ago",
+          "ageMinutes": 220
+        },
+        {
+          "id": "f8",
+          "severity": "LOW",
+          "title": "Local governments prepare typhoon readiness guidelines - SBS",
+          "source": "SBS",
+          "age": "5h ago",
+          "ageMinutes": 280
+        },
+        {
+          "id": "f9",
+          "severity": "LOW",
+          "title": "Tourism board launches spring campaign for Jeju routes - Maeil",
+          "source": "Maeil",
+          "age": "6h ago",
+          "ageMinutes": 340
+        },
+        {
+          "id": "f10",
+          "severity": "LOW",
+          "title": "Universities expand AI ethics coursework requirements - Chosun",
+          "source": "Chosun",
+          "age": "7h ago",
+          "ageMinutes": 400
+        }
+      ]
+    }
+  }
+}

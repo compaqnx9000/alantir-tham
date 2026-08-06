@@ -1,22 +1,14 @@
 <template>
-  <div class="area-page">
-    <aside class="sidebar">
-      <div class="brand" @click="router.push('/')">态势感知平台</div>
-      <nav>
-        <div class="nav-item" @click="router.push('/')">首页</div>
-        <div class="nav-item" @click="router.push('/globe')">三维地球</div>
-        <div class="nav-item" @click="router.push('/iot')">IoT 数据</div>
-        <div class="nav-item active">区域管理</div>
-      </nav>
-    </aside>
-    <main class="main">
-      <header class="topbar">
-        <span>区域与空间分析</span>
-        <button @click="handleLogout">退出</button>
-      </header>
-      <div class="content">
-        <h2>创建区域</h2>
-        <form class="area-form" @submit.prevent="onCreate">
+  <WorkspacePage eyebrow="GEOSPATIAL" title="区域管理">
+    <template #actions>
+      <button type="button" class="ghost" @click="router.push({ path: '/globe', query: { areas: '1' } })">
+        地球列表 →
+      </button>
+    </template>
+    <div class="areas-layout">
+      <section class="col form-col">
+        <h2>{{ editingId ? '编辑区域' : '创建区域' }}</h2>
+        <form class="form" @submit.prevent="onSubmit">
           <input v-model="form.name" placeholder="区域名称" required />
           <select v-model="form.type" required>
             <option value="aoi">关注区 (AOI)</option>
@@ -26,179 +18,290 @@
           </select>
           <textarea
             v-model="coordsText"
-            rows="5"
+            rows="8"
             placeholder='WGS84 坐标数组，例如：[[116.3,39.85],[116.35,39.85],[116.35,39.9],[116.3,39.9],[116.3,39.85]]'
             required
           ></textarea>
-          <button type="submit" :disabled="loading">{{ loading ? '创建中...' : '创建区域' }}</button>
+          <div class="form-actions">
+            <button type="submit" class="primary" :disabled="loading">
+              {{ loading ? '保存中...' : editingId ? '保存修改' : '创建区域' }}
+            </button>
+            <button v-if="editingId" type="button" class="ghost-btn" :disabled="loading" @click="cancelEdit">
+              取消
+            </button>
+          </div>
           <p v-if="error" class="error">{{ error }}</p>
         </form>
+      </section>
 
-        <h3>现有区域</h3>
-        <div v-if="store.loading" class="loading">加载中...</div>
-        <div v-for="area in store.areas" :key="area.id" class="area-card">
-          <div class="area-info">
-            <strong>{{ area.name }}</strong>
-            <span class="type">{{ area.type }}</span>
+      <section class="col list-col">
+        <h2>现有区域 <span class="cnt gotham-mono">{{ store.areas.length }}</span></h2>
+        <div class="list-scroll">
+          <div v-if="store.loading" class="muted">加载中...</div>
+          <div v-else-if="!store.areas.length" class="muted">暂无区域</div>
+          <div
+            v-for="area in store.areas"
+            :key="area.id"
+            class="area-card"
+            :class="{ editing: area.id === editingId }"
+          >
+            <div>
+              <strong>{{ area.name }}</strong>
+              <span class="type gotham-mono">{{ area.type }}</span>
+            </div>
+            <div class="card-actions">
+              <button type="button" class="edit" @click="startEdit(area)">编辑</button>
+              <button type="button" class="danger" @click="onDelete(area.id)">删除</button>
+            </div>
           </div>
-          <button @click="store.removeArea(area.id)">删除</button>
         </div>
-      </div>
-    </main>
-  </div>
+      </section>
+    </div>
+  </WorkspacePage>
 </template>
 
 <script setup lang="ts">
 import { reactive, ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { useAuthStore } from '@/stores/auth';
 import { useAreasStore } from '@/stores/areas';
+import type { Area } from '@/types/geo';
+import WorkspacePage from '@/components/WorkspacePage.vue';
 
-const auth = useAuthStore();
 const router = useRouter();
 const store = useAreasStore();
-
 const form = reactive({ name: '', type: 'aoi' });
 const coordsText = ref('');
 const loading = ref(false);
 const error = ref('');
+const editingId = ref<string | null>(null);
 
 onMounted(() => {
   store.fetchAreas();
 });
 
-async function onCreate() {
+/** Outer ring as [[lon,lat], ...] for the form textarea. */
+function ringFromArea(area: Area): number[][] {
+  const ring = area.geojson?.coordinates?.[0];
+  if (!Array.isArray(ring) || !ring.length) return [];
+  // Drop closing duplicate if present — create/update will close the ring.
+  if (ring.length > 1) {
+    const first = ring[0];
+    const last = ring[ring.length - 1];
+    if (first[0] === last[0] && first[1] === last[1]) {
+      return ring.slice(0, -1).map((c) => [c[0], c[1]]);
+    }
+  }
+  return ring.map((c) => [c[0], c[1]]);
+}
+
+function resetForm() {
+  form.name = '';
+  form.type = 'aoi';
+  coordsText.value = '';
+  editingId.value = null;
+  error.value = '';
+}
+
+function startEdit(area: Area) {
+  editingId.value = area.id;
+  form.name = area.name;
+  form.type = area.type || 'aoi';
+  const ring = ringFromArea(area);
+  coordsText.value = ring.length ? JSON.stringify(ring) : '';
+  error.value = '';
+}
+
+function cancelEdit() {
+  resetForm();
+}
+
+function parseCoordinates(): number[][] {
+  const coordinates = JSON.parse(coordsText.value);
+  if (!Array.isArray(coordinates) || coordinates.length < 3) {
+    throw new Error('请至少提供 3 个坐标点');
+  }
+  return coordinates;
+}
+
+async function onSubmit() {
   loading.value = true;
   error.value = '';
   try {
-    const coordinates = JSON.parse(coordsText.value);
-    if (!Array.isArray(coordinates) || coordinates.length < 3) {
-      throw new Error('请至少提供 3 个坐标点');
-    }
-    await store.createArea({
+    const coordinates = parseCoordinates();
+    const payload = {
       name: form.name,
       type: form.type,
       coordinates,
-    });
-    form.name = '';
-    coordsText.value = '';
-    form.type = 'aoi';
+    };
+    if (editingId.value) {
+      await store.updateArea(editingId.value, payload);
+      resetForm();
+    } else {
+      await store.createArea(payload);
+      form.name = '';
+      coordsText.value = '';
+      form.type = 'aoi';
+    }
   } catch (err: any) {
-    error.value = err.message || '创建失败';
+    error.value = err.message || (editingId.value ? '保存失败' : '创建失败');
   } finally {
     loading.value = false;
   }
 }
 
-function handleLogout() {
-  auth.logout();
-  router.push({ name: 'Login' });
+async function onDelete(id: string) {
+  if (editingId.value === id) resetForm();
+  await store.removeArea(id);
 }
 </script>
 
 <style scoped>
-.area-page {
-  display: flex;
-  height: 100vh;
-}
-.sidebar {
-  width: 220px;
-  background: #001529;
-  color: white;
-  padding: 1rem;
-  flex-shrink: 0;
-}
-.brand {
-  font-size: 1.25rem;
-  font-weight: bold;
-  margin-bottom: 1.5rem;
+.ghost {
+  border: 1px solid var(--gotham-border);
+  background: transparent;
+  color: var(--gotham-accent);
+  font-size: 11px;
+  padding: 0.3rem 0.55rem;
   cursor: pointer;
 }
-.nav-item {
-  padding: 0.75rem;
-  border-radius: 4px;
-  margin-bottom: 0.5rem;
-  cursor: pointer;
+
+.ghost:hover {
+  border-color: rgba(212, 160, 23, 0.45);
 }
-.nav-item.active,
-.nav-item:hover {
-  background: #1890ff;
-}
-.main {
+
+.areas-layout {
   flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 380px) 1fr;
+  gap: 0.55rem;
+}
+
+@media (max-width: 900px) {
+  .areas-layout {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+}
+
+.col {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--gotham-border);
+  background: #0c0e12;
+  padding: 0.65rem 0.75rem;
   overflow: hidden;
 }
-.topbar {
-  height: 56px;
+
+.col h2 {
+  margin: 0 0 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gotham-text-muted);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 1.5rem;
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
+  gap: 0.5rem;
 }
-.content {
-  flex: 1;
-  padding: 1.5rem;
-  overflow-y: auto;
+
+.cnt {
+  color: var(--gotham-accent);
+  font-size: 11px;
 }
-.area-form {
+
+.form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  max-width: 600px;
-  margin-bottom: 2rem;
+  gap: 0.5rem;
+  flex: 1;
+  min-height: 0;
 }
-.area-form input,
-.area-form select,
-.area-form textarea {
-  padding: 0.75rem;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  font-size: 1rem;
+
+.form textarea {
+  flex: 1;
+  min-height: 120px;
+  resize: none;
 }
-.area-form button {
-  padding: 0.75rem;
-  background: #1890ff;
-  color: white;
-  border: none;
-  border-radius: 4px;
+
+.form-actions {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.ghost-btn {
+  border: 1px solid var(--gotham-border);
+  background: transparent;
+  color: var(--gotham-text-muted);
+  font-size: 11px;
+  padding: 0.35rem 0.55rem;
   cursor: pointer;
 }
-.area-form button:disabled {
-  background: #a0cfff;
+
+.ghost-btn:hover:not(:disabled) {
+  color: var(--gotham-text);
+  border-color: rgba(212, 160, 23, 0.35);
 }
+
 .error {
-  color: #f56c6c;
+  margin: 0;
+  color: var(--gotham-danger);
+  font-size: 12px;
 }
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.muted {
+  color: var(--gotham-text-muted);
+  font-size: 12px;
+}
+
 .area-card {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.75rem;
-  border: 1px solid #e4e7ed;
-  border-radius: 4px;
-  margin-bottom: 0.5rem;
-  background: #fff;
+  gap: 0.75rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--gotham-border);
+  margin-bottom: 0.35rem;
+  background: rgba(255, 255, 255, 0.02);
 }
-.area-info strong {
-  margin-right: 0.5rem;
+
+.area-card.editing {
+  border-color: rgba(212, 160, 23, 0.45);
+  background: rgba(212, 160, 23, 0.06);
 }
+
 .type {
-  color: #909399;
-  font-size: 0.85rem;
+  margin-left: 0.5rem;
+  color: var(--gotham-text-muted);
+  font-size: 11px;
 }
-.area-card button {
-  padding: 0.4rem 0.75rem;
-  background: #f56c6c;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
+
+.card-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
 }
-.loading {
-  color: #909399;
+
+.card-actions button {
+  font-size: 11px;
+  padding: 0.25rem 0.45rem;
+}
+
+.card-actions .edit {
+  border-color: rgba(212, 160, 23, 0.4);
+  color: var(--gotham-accent);
+}
+
+.card-actions .danger {
+  border-color: rgba(196, 92, 74, 0.5);
+  color: var(--gotham-danger);
 }
 </style>

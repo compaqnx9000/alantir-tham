@@ -1,0 +1,387 @@
+[
+  {
+    "portNumber": "202401",
+    "portName": "Paso Del Norte",
+    "crossingName": "Paso Del Norte (PDN)",
+    "lat": 31.7502,
+    "lng": -106.4871
+  },
+  {
+    "portNumber": "230103",
+    "portName": "Gateway",
+    "crossingName": "",
+    "lat": 25.891996,
+    "lng": -97.504697
+  },
+  {
+    "portNumber": "230106",
+    "portName": "B&M Bridge",
+    "crossingName": "B&M Bridge",
+    "lat": 25.891996,
+    "lng": -97.504697
+  },
+  {
+    "portNumber": "230201",
+    "portName": "Del Rio",
+    "crossingName": "",
+    "lat": 29.326785,
+    "lng": -100.927613
+  },
+  {
+    "portNumber": "230301",
+    "portName": "Eagle Pass",
+    "crossingName": "Bridge I",
+    "lat": 28.697737,
+    "lng": -100.51053
+  },
+  {
+    "portNumber": "230302",
+    "portName": "Eagle Pass",
+    "crossingName": "Bridge II",
+    "lat": 28.697737,
+    "lng": -100.51053
+  },
+  {
+    "portNumber": "230401",
+    "portName": "Laredo",
+    "crossingName": "Bridge I",
+    "lat": 27.500379,
+    "lng": -99.502608
+  },
+  {
+    "portNumber": "230402",
+    "portName": "Laredo",
+    "crossingName": "Bridge II",
+    "lat": 27.500379,
+    "lng": -99.502608
+  },
+  {
+    "portNumber": "230403",
+    "portName": "Laredo",
+    "crossingName": "Colombia Solidarity",
+    "lat": 27.500379,
+    "lng": -99.502608
+  },
+  {
+    "portNumber": "230404",
+    "portName": "Laredo",
+    "crossingName": "World Trade Bridge",
+    "lat": 27.500379,
+    "lng": -99.502608
+  },
+  {
+    "portNumber": "230501",
+    "portName": "Hidalgo/Pharr",
+    "crossingName": "Hidalgo",
+    "lat": 26.06651,
+    "lng": -98.076003
+  },
+  {
+    "portNumber": "230502",
+    "portName": "Hidalgo/Pharr",
+    "crossingName": "Pharr",
+    "lat": 26.06651,
+    "lng": -98.076003
+  },
+  {
+    "portNumber": "230503",
+    "portName": "Hidalgo/Pharr",
+    "crossingName": "Anzalduas International Bridge",
+    "lat": 26.06651,
+    "lng": -98.076003
+  },
+  {
+    "portNumber": "230701",
+    "portName": "Rio Grande City",
+    "crossingName": "",
+    "lat": 26.365761,
+    "lng": -98.802513
+  },
+  {
+    "portNumber": "230901",
+    "portName": "Progreso",
+    "crossingName": "Progreso International Bridge",
+    "lat": 26.029131,
+    "lng": -97.738832
+  },
+  {
+    "portNumber": "230902",
+    "portName": "Progreso",
+    "crossingName": "Donna International Bridge",
+    "lat": 26.029131,
+    "lng": -97.738832
+  },
+  {
+    "portNumber": "231001",
+    "portName": "Roma",
+    "crossingName": "",
+    "lat": 26.559358,
+    "lng": -99.16734
+  },
+  {
+    "portNumber": "231002",
+    "portName": "ROMA TEXAS",
+    "crossingName": "ROMA TEXAS ",
+    "lat": 26.559358,
+    "lng": -99.16734
+  },
+  {
+    "portNumber": "240104",
+    "portName": "Ysleta",
+    "crossingName": "Zaragoza",
+    "lat": 31.6711,
+    "lng": -106.338
+  },
+  {
+    "portNumber": "240201",
+    "portName": "El Paso",
+    "crossingName": "Bridge of the Americas (BOTA)",
+    "lat": 31.747714,
+    "lng": -106.486938
+  },
+  {
+    "portNumber": "240202",
+    "portName": "El Paso",
+    "crossingName": "Paso Del Norte (PDN)",
+    "lat": 31.747714,
+    "lng": -106.486938
+  },
+  {
+    "portNumber": "240203",
+    "portName": "El Paso",
+    "crossingName": "Ysleta",
+    "lat": 31.747714,
+    "lng": -106.486938
+  },
+  {
+    "portNumber": "240204",
+    "portName": "El Paso",
+    "crossingName": "Stanton DCL",
+    "lat": 31.747714,
+    "lng": -106.486938
+  },
+  {
+    "portNumber": "240207",
+    "portName": "Bridge of the Americas Port of Entry",
+    "crossingName": "",
+    "lat": 31.747714,
+    "lng": -106.486938
+  },
+  {
+    "portNumber": "240215",
+    "portName": "BOTA CARGO FACILITY",
+    "crossingName": "BRIDGE OF AMERICAS CARGO FACILITY ",
+    "lat": 31.747714,
+    "lng": -106.486938
+  },
+  {
+    "portNumber": "240221",
+    "portName": "El Paso",
+    "crossingName": "",
+    "lat": 31.747714,
+    "lng": -106.486938
+  },
+  {
+    "portNumber": "240301",
+    "portName": "Presidio",
+    "crossingName": "PRESIDIO PORT OF ENTRY",
+    "lat": 29.561828,
+    "lng": -104.394908
+  },
+  {
+    "portNumber": "240401",
+    "portName": "Marcelino Serna",
+    "crossingName": "Tornillo",
+    "lat": 31.273151,
+    "lng": -105.854538
+  },
+  {
+    "portNumber": "240601",
+    "portName": "Columbus",
+    "crossingName": "",
+    "lat": 31.333355,
+    "lng": -108.530214
+  },
+  {
+    "portNumber": "240801",
+    "portName": "Santa Teresa",
+    "crossingName": "Santa Teresa Port of Entry",
+    "lat": 31.78394,
+    "lng": -106.679438
+  },
+  {
+    "portNumber": "250201",
+    "portName": "Andrade",
+    "crossingName": "",
+    "lat": 32.718143,
+    "lng": -114.72832
+  },
+  {
+    "portNumber": "250301",
+    "portName": "Calexico",
+    "crossingName": "East",
+    "lat": 32.664881,
+    "lng": -115.496139
+  },
+  {
+    "portNumber": "250302",
+    "portName": "Calexico",
+    "crossingName": "West",
+    "lat": 32.664881,
+    "lng": -115.496139
+  },
+  {
+    "portNumber": "250401",
+    "portName": "San Ysidro",
+    "crossingName": "",
+    "lat": 32.542529,
+    "lng": -117.028762
+  },
+  {
+    "portNumber": "250407",
+    "portName": "San Ysidro",
+    "crossingName": "PedWest",
+    "lat": 32.542529,
+    "lng": -117.028762
+  },
+  {
+    "portNumber": "250409",
+    "portName": "San Ysidro",
+    "crossingName": "Cross Border Express",
+    "lat": 32.542529,
+    "lng": -117.028762
+  },
+  {
+    "portNumber": "250501",
+    "portName": "Tecate",
+    "crossingName": "",
+    "lat": 32.576429,
+    "lng": -116.626217
+  },
+  {
+    "portNumber": "250601",
+    "portName": "Otay Mesa",
+    "crossingName": "Passenger",
+    "lat": 32.55033,
+    "lng": -116.938538
+  },
+  {
+    "portNumber": "250602",
+    "portName": "Otay Mesa",
+    "crossingName": "Commercial",
+    "lat": 32.55033,
+    "lng": -116.938538
+  },
+  {
+    "portNumber": "250608",
+    "portName": "Otay Mesa Port of Entry",
+    "crossingName": "",
+    "lat": 32.55033,
+    "lng": -116.938538
+  },
+  {
+    "portNumber": "250609",
+    "portName": "Otay Mesa",
+    "crossingName": "",
+    "lat": 32.55033,
+    "lng": -116.938538
+  },
+  {
+    "portNumber": "260101",
+    "portName": "Douglas (Raul Hector Castro)",
+    "crossingName": "",
+    "lat": 31.334044,
+    "lng": -109.560345
+  },
+  {
+    "portNumber": "260201",
+    "portName": "Lukeville",
+    "crossingName": "",
+    "lat": 31.880195,
+    "lng": -112.817078
+  },
+  {
+    "portNumber": "260301",
+    "portName": "Naco",
+    "crossingName": "",
+    "lat": 31.334085,
+    "lng": -109.948413
+  },
+  {
+    "portNumber": "260305",
+    "portName": "Naco",
+    "crossingName": "",
+    "lat": 31.334085,
+    "lng": -109.948413
+  },
+  {
+    "portNumber": "260401",
+    "portName": "Nogales",
+    "crossingName": "Deconcini",
+    "lat": 31.332629,
+    "lng": -110.965325
+  },
+  {
+    "portNumber": "260402",
+    "portName": "Nogales",
+    "crossingName": "Mariposa",
+    "lat": 31.332629,
+    "lng": -110.965325
+  },
+  {
+    "portNumber": "260403",
+    "portName": "Nogales",
+    "crossingName": "Morley Gate",
+    "lat": 31.332629,
+    "lng": -110.965325
+  },
+  {
+    "portNumber": "260801",
+    "portName": "San Luis",
+    "crossingName": "San Luis I",
+    "lat": 32.505163,
+    "lng": -114.847863
+  },
+  {
+    "portNumber": "260802",
+    "portName": "San Luis",
+    "crossingName": "San Luis II",
+    "lat": 32.505163,
+    "lng": -114.847863
+  },
+  {
+    "portNumber": "535501",
+    "portName": "Brownsville",
+    "crossingName": "B&M",
+    "lat": 25.891996,
+    "lng": -97.504697
+  },
+  {
+    "portNumber": "535502",
+    "portName": "Brownsville",
+    "crossingName": "Veterans International",
+    "lat": 25.891996,
+    "lng": -97.504697
+  },
+  {
+    "portNumber": "535503",
+    "portName": "Brownsville",
+    "crossingName": "Los Indios",
+    "lat": 25.891996,
+    "lng": -97.504697
+  },
+  {
+    "portNumber": "535504",
+    "portName": "Brownsville",
+    "crossingName": "Gateway",
+    "lat": 25.891996,
+    "lng": -97.504697
+  },
+  {
+    "portNumber": "l24501",
+    "portName": "Fort Hancock",
+    "crossingName": "Fort Hancock",
+    "lat": 31.273151,
+    "lng": -105.854538
+  }
+]

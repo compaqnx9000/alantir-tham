@@ -1,0 +1,207 @@
+:root {
+  --gotham-bg: #07090c;
+  --gotham-bg-elevated: #0d1117;
+  --gotham-panel: rgba(10, 14, 20, 0.92);
+  --gotham-panel-solid: #0f141c;
+  --gotham-border: rgba(232, 226, 210, 0.12);
+  --gotham-border-strong: rgba(232, 226, 210, 0.22);
+  --gotham-text: #e8e2d2;
+  --gotham-text-muted: #8b8790;
+  --gotham-text-dim: #5c5863;
+  --gotham-accent: #d4a017;
+  --gotham-accent-soft: rgba(212, 160, 23, 0.15);
+  --gotham-accent-hover: #e8b52a;
+  --gotham-danger: #c45c4a;
+  --gotham-success: #5a9e6f;
+  --gotham-info: #6a8a9e;
+  --gotham-rail-width: 56px;
+  --gotham-sidebar-width: 280px;
+  --font-ui: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Cascadia Mono', monospace;
+  --font-display: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  min-height: 100%;
+  background: var(--gotham-bg);
+  color: var(--gotham-text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: var(--gotham-accent);
+  text-decoration: none;
+}
+
+::selection {
+  background: var(--gotham-accent-soft);
+  color: var(--gotham-text);
+}
+
+/* Thin dark scrollbars (Firefox + Chromium / Electron) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #6a6a6a #2a2a2a;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #2a2a2a;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #6a6a6a;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #808080;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-corner {
+  background: #2a2a2a;
+}
+
+/* Shared form controls */
+.gotham-input,
+.gotham-select,
+.gotham-textarea,
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
+select,
+textarea {
+  background: var(--gotham-bg);
+  border: 1px solid var(--gotham-border);
+  border-radius: 2px;
+  padding: 0.55rem 0.7rem;
+  color: var(--gotham-text);
+  outline: none;
+}
+
+.gotham-input:focus,
+.gotham-select:focus,
+.gotham-textarea:focus,
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--gotham-accent);
+}
+
+.gotham-btn,
+button {
+  background: transparent;
+  border: 1px solid var(--gotham-border-strong);
+  border-radius: 2px;
+  color: var(--gotham-text);
+  padding: 0.45rem 0.85rem;
+  letter-spacing: 0.04em;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.gotham-btn:hover,
+button:hover:not(:disabled) {
+  border-color: var(--gotham-accent);
+  color: var(--gotham-accent);
+}
+
+.gotham-btn-primary,
+button.primary,
+button[type='submit'] {
+  background: var(--gotham-accent);
+  border-color: var(--gotham-accent);
+  color: #111;
+  font-weight: 600;
+}
+
+.gotham-btn-primary:hover,
+button.primary:hover:not(:disabled),
+button[type='submit']:hover:not(:disabled) {
+  background: var(--gotham-accent-hover);
+  border-color: var(--gotham-accent-hover);
+  color: #111;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gotham-panel {
+  background: var(--gotham-panel-solid);
+  border: 1px solid var(--gotham-border);
+}
+
+.gotham-label {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gotham-text-muted);
+}
+
+.gotham-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cesium chrome — quieter, Gotham-aligned */
+.cesium-viewer-bottom {
+  opacity: 0.35;
+}
+
+.cesium-viewer-toolbar {
+  top: 12px !important;
+  right: 12px !important;
+}
+
+.cesium-button {
+  background: var(--gotham-panel) !important;
+  border: 1px solid var(--gotham-border) !important;
+  border-radius: 2px !important;
+  color: var(--gotham-text) !important;
+  box-shadow: none !important;
+}
+
+/* Draggable floating panels / popups (v-draggable-panel) */
+.is-drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.is-dragging,
+.is-dragging .is-drag-handle {
+  cursor: grabbing;
+  user-select: none;
+}

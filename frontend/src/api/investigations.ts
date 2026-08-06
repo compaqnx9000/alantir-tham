@@ -1,0 +1,100 @@
+import client from './client';
+
+export type InvestigationStatus = 'open' | 'closed' | 'archived';
+
+export interface Investigation {
+  id: string;
+  title: string;
+  status: InvestigationStatus;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+  objectCount?: number;
+}
+
+export interface InvestigationObject {
+  investigationId: string;
+  objectId: string;
+  note: string;
+  pinnedAt: string;
+  objectName: string | null;
+  objectType: string | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface InvestigationDetail {
+  investigation: Investigation;
+  objects: InvestigationObject[];
+}
+
+export function listInvestigations(limit = 50) {
+  return client.get<{ ok: boolean; data: Investigation[] }>('/investigations', {
+    params: { limit },
+  });
+}
+
+export function getInvestigation(id: string) {
+  return client.get<{ ok: boolean; data: InvestigationDetail }>(`/investigations/${id}`);
+}
+
+export function createInvestigation(body: { title: string; notes?: string }) {
+  return client.post<{ ok: boolean; data: Investigation }>('/investigations', body);
+}
+
+export function updateInvestigation(
+  id: string,
+  body: Partial<{ title: string; status: InvestigationStatus; notes: string }>
+) {
+  return client.patch<{ ok: boolean; data: Investigation }>(`/investigations/${id}`, body);
+}
+
+export function ensureDefaultInvestigation() {
+  return client.post<{ ok: boolean; data: Investigation }>('/investigations/ensure-default');
+}
+
+export function pinObjectToInvestigation(
+  investigationId: string,
+  body: { objectId: string; note?: string }
+) {
+  return client.post<{ ok: boolean; data: InvestigationDetail }>(
+    `/investigations/${investigationId}/objects`,
+    body
+  );
+}
+
+export function unpinObjectFromInvestigation(investigationId: string, objectId: string) {
+  return client.delete<{ ok: boolean; data: InvestigationDetail }>(
+    `/investigations/${investigationId}/objects/${objectId}`
+  );
+}
+
+export function deleteInvestigation(id: string) {
+  return client.delete<{ ok: boolean }>(`/investigations/${id}`);
+}
+
+export interface InvestigateFromAlertResult {
+  investigation: Investigation;
+  objects: InvestigationObject[];
+  task: {
+    id: string;
+    title: string;
+    objectId: string | null;
+    alertId: string | null;
+    notes: string;
+    status: string;
+  };
+  pinned: string[];
+  acked: boolean;
+}
+
+/** Closed-loop: task + SOP + case + pin evidence (+ ack). */
+export function investigateFromAlert(
+  alertId: string,
+  body?: { assignee?: string; userId?: string; ack?: boolean; investigationId?: string }
+) {
+  return client.post<{ ok: boolean; data: InvestigateFromAlertResult }>(
+    `/investigations/from-alert/${alertId}`,
+    body || {}
+  );
+}

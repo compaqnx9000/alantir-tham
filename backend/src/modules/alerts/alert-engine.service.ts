@@ -1,6 +1,6 @@
 import { pool } from '../../db';
 import { createEvent } from './events.service';
-import { createAlert } from './alerts.service';
+import { createAlert, getAlertDetails } from './alerts.service';
 import { listRules } from './alert-rules.service';
 import { broadcast } from '../websocket/websocket.service';
 
@@ -31,15 +31,41 @@ interface IotData {
   value_json: Record<string, any>;
 }
 
+/**
+ * Fire area rules only on entry (previous point outside / none) and skip if an
+ * unresolved alert already exists for the same track + area + rule.
+ */
 export async function evaluateTrackPoint(track: TrackSummary, point: TrackPoint) {
   const res = await pool.query(
-    `SELECT r.id AS rule_id, r.name AS rule_name, r.severity, a.id AS area_id, a.name AS area_name
+    `WITH prev AS (
+       SELECT geom
+       FROM track_points
+       WHERE track_id = $3
+         AND id <> $4
+       ORDER BY timestamp DESC
+       LIMIT 1
+     )
+     SELECT r.id AS rule_id, r.name AS rule_name, r.severity,
+            a.id AS area_id, a.name AS area_name
      FROM alert_rules r
      JOIN areas a ON a.id = r.area_id
      WHERE r.rule_type = 'area'
        AND r.enabled = true
-       AND ST_Intersects(a.geom, ST_SetSRID(ST_MakePoint($1, $2), 4326))`,
-    [point.lon, point.lat]
+       AND ST_Intersects(a.geom, ST_SetSRID(ST_MakePoint($1, $2), 4326))
+       AND (
+         NOT EXISTS (SELECT 1 FROM prev)
+         OR NOT ST_Intersects(a.geom, (SELECT geom FROM prev))
+       )
+       AND NOT EXISTS (
+         SELECT 1
+         FROM alerts al
+         JOIN events e ON e.id = al.event_id
+         WHERE al.rule_id = r.id
+           AND e.track_id = $3
+           AND e.area_id = a.id
+           AND al.status IN ('new', 'ack')
+       )`,
+    [point.lon, point.lat, point.track_id, point.id]
   );
 
   for (const rule of res.rows) {
@@ -57,7 +83,18 @@ export async function evaluateTrackPoint(track: TrackSummary, point: TrackPoint)
     });
 
     const alert = await createAlert(event.id, rule.rule_id, rule.severity);
-    broadcast('alert:new', { ...alert, event, rule });
+    const details = await getAlertDetails(alert.id);
+    broadcast('alert:new', details || {
+      ...alert,
+      rule_name: rule.rule_name,
+      rule_type: 'area',
+      event_type: event.event_type,
+      description: event.description,
+      event_lat: point.lat,
+      event_lng: point.lon,
+      area_id: rule.area_id,
+      rule_area_id: rule.area_id,
+    });
   }
 }
 
@@ -103,7 +140,18 @@ export async function evaluateIotData(data: IotData) {
       });
 
       const alert = await createAlert(event.id, rule.id, rule.severity);
-      broadcast('alert:new', { ...alert, event, rule });
+      const details = await getAlertDetails(alert.id);
+      broadcast('alert:new', details || {
+        ...alert,
+        rule_name: rule.name,
+        rule_type: rule.rule_type,
+        event_type: event.event_type,
+        description: event.description,
+        event_lat: data.lat ?? null,
+        event_lng: data.lon ?? null,
+        area_id: null,
+        rule_area_id: rule.area_id,
+      });
     }
   }
 }
