@@ -94,7 +94,10 @@ let collection: any = null;
 let handler: any = null;
 let pollTimer: number | undefined;
 let wantLive = false;
+/** Bumps to cancel in-flight *viewport* polls only. */
 let fetchGen = 0;
+/** Bumps to cancel in-flight *global* pulls only (viewport must not invalidate global). */
+let globalGen = 0;
 let lastFetchAt = 0;
 let backoffMs = 0;
 let removeMoveEnd: (() => void) | null = null;
@@ -355,7 +358,7 @@ function viewBbox(): OpenSkyBbox | null {
   }
 }
 
-function upsertAircraft(raw: LiveAircraftFeature) {
+function upsertAircraft(raw: LiveAircraftFeature, opts?: { skipCull?: boolean }) {
   const lat = Number(raw.lat);
   const lng = Number(raw.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
@@ -399,12 +402,14 @@ function upsertAircraft(raw: LiveAircraftFeature) {
         alignedAxis: C.Cartesian3.ZERO,
         disableDepthTestDistance: 2.5e6,
         scaleByDistance: new C.NearFarScalar(5.0e5, 1.1, 2.5e7, 0.4),
-        show: false,
+        // Show immediately; occluder cull refines later. (show:false + per-add
+        // cull reset made global pulls look nearly empty on slower links.)
+        show: true,
         id: { overlayType: 'live-aircraft', icao24: meta.icao24 },
       }),
     };
     byIcao.set(meta.icao24, entry);
-    queueCullAll();
+    if (!opts?.skipCull) queueCullAll();
   } else {
     entry.meta = {
       ...entry.meta,
@@ -478,16 +483,43 @@ function applyBatch(list: LiveAircraftFeature[], opts?: { replace?: boolean; mer
 
   if (replace || !merge) {
     const seen = new Set<string>();
-    for (const a of lastBatch) {
-      if (!passesFilter(a)) continue;
-      upsertAircraft(a);
-      seen.add(a.icao24.toLowerCase());
+    const CHUNK = 800;
+    const filtered = lastBatch.filter((a) => passesFilter(a));
+    // Sync path for small sets; chunked for global pulls so UI can paint.
+    if (filtered.length <= CHUNK) {
+      for (const a of filtered) {
+        upsertAircraft(a, { skipCull: true });
+        seen.add(a.icao24.toLowerCase());
+      }
+      for (const [icao] of [...byIcao.entries()]) {
+        if (seen.has(icao)) continue;
+        removeAircraft(icao);
+      }
+      queueCullAll();
+      return;
     }
+
+    for (const a of filtered) seen.add(a.icao24.toLowerCase());
     for (const [icao] of [...byIcao.entries()]) {
       if (seen.has(icao)) continue;
       removeAircraft(icao);
     }
-    queueCullAll();
+    let i = 0;
+    const pump = () => {
+      const end = Math.min(i + CHUNK, filtered.length);
+      for (; i < end; i++) {
+        upsertAircraft(filtered[i], { skipCull: true });
+      }
+      overlays.setAircraftGlobalStatus(
+        `${Math.min(i, filtered.length)}/${filtered.length}`
+      );
+      if (i < filtered.length) {
+        window.setTimeout(pump, 0);
+        return;
+      }
+      queueCullAll();
+    };
+    pump();
     return;
   }
 
@@ -499,7 +531,7 @@ function applyBatch(list: LiveAircraftFeature[], opts?: { replace?: boolean; mer
       removeAircraft(icao24);
       continue;
     }
-    upsertAircraft(meta);
+    upsertAircraft(meta, { skipCull: true });
   }
   queueCullAll();
 }
@@ -623,6 +655,15 @@ function stopPoll() {
 function scheduleNextPoll(delayMs: number) {
   stopPoll();
   if (!wantLive) return;
+  // During global pull / hold, do not schedule viewport bbox polls.
+  if (overlays.aircraftGlobalBusy) return;
+  if (Date.now() < overlays.aircraftGlobalHoldUntil) {
+    const wait = overlays.aircraftGlobalHoldUntil - Date.now();
+    pollTimer = window.setTimeout(() => {
+      void tickFetch();
+    }, Math.max(1000, wait));
+    return;
+  }
   const ms = Math.max(openskyMinPollMs(), delayMs);
   pollTimer = window.setTimeout(() => {
     void tickFetch();
@@ -631,9 +672,9 @@ function scheduleNextPoll(delayMs: number) {
 
 async function tickFetch() {
   if (!wantLive || !overlays.enabled.aircraft) return;
+  if (overlays.aircraftGlobalBusy) return;
   if (Date.now() < overlays.aircraftGlobalHoldUntil) {
-    const wait = overlays.aircraftGlobalHoldUntil - Date.now();
-    scheduleNextPoll(Math.min(wait, 30_000));
+    scheduleNextPoll(overlays.aircraftGlobalHoldUntil - Date.now());
     return;
   }
   const gen = ++fetchGen;
@@ -653,6 +694,7 @@ async function tickFetch() {
   try {
     const result = await fetchOpenSkyStates(bbox);
     if (gen !== fetchGen || !wantLive) return;
+    if (overlays.aircraftGlobalBusy || Date.now() < overlays.aircraftGlobalHoldUntil) return;
     lastFetchAt = Date.now();
     if (result.rateLimited) {
       backoffMs = Math.min(300_000, Math.max(result.retryAfterMs, backoffMs || 120_000));
@@ -678,18 +720,27 @@ async function runGlobalFetch() {
     overlays.setEnabled('aircraft', true);
   }
   wantLive = true;
+  // Cancel scheduled + in-flight viewport polls so they cannot steal fetchGen
+  // or race-apply while the multi-minute global /states/all is in flight.
+  stopPoll();
+  if (moveDebounce != null) {
+    window.clearTimeout(moveDebounce);
+    moveDebounce = undefined;
+  }
+  fetchGen += 1;
   overlays.setAircraftGlobalBusy(true);
   overlays.setAircraftGlobalStatus('');
-  const gen = ++fetchGen;
+  const g = ++globalGen;
   try {
     const result = await fetchOpenSkyStatesGlobal();
-    if (gen !== fetchGen) return;
+    if (g !== globalGen) return;
     lastFetchAt = Date.now();
     if (result.rateLimited) {
       backoffMs = Math.min(300_000, Math.max(result.retryAfterMs, backoffMs || 120_000));
       overlays.setAircraftGlobalStatus(
         `429 — wait ~${Math.round(backoffMs / 1000)}s`
       );
+      overlays.holdAircraftGlobal(backoffMs);
       scheduleNextPoll(backoffMs);
       return;
     }
@@ -697,28 +748,34 @@ async function runGlobalFetch() {
     if (result.aircraft.length) {
       applyBatch(result.aircraft, { replace: true });
     }
+    // Hold viewport polling for 5 minutes after a successful global pull.
     overlays.holdAircraftGlobal(300_000);
     overlays.setAircraftGlobalStatus(`地图 ${result.aircraft.length} · 入库中…`);
     console.log(`[aircraft] global fetch: ${result.aircraft.length} states`);
     const saved = await persistAircraftToOntology(result.aircraft, { full: true });
+    if (g !== globalGen) return;
     overlays.setAircraftGlobalStatus(
       `${result.aircraft.length}|${saved}`
     );
-    scheduleNextPoll(180_000);
+    scheduleNextPoll(300_000);
   } catch (err: any) {
     console.warn('[aircraft] global OpenSky fetch failed', err);
     overlays.setAircraftGlobalStatus(err?.message || 'failed');
     scheduleNextPoll(openskyMinPollMs());
   } finally {
-    overlays.setAircraftGlobalBusy(false);
+    if (g === globalGen) overlays.setAircraftGlobalBusy(false);
   }
 }
 
 function onCameraMoveEnd() {
   if (!wantLive || !overlays.enabled.aircraft) return;
+  if (overlays.aircraftGlobalBusy) return;
+  if (Date.now() < overlays.aircraftGlobalHoldUntil) return;
   if (moveDebounce != null) window.clearTimeout(moveDebounce);
   moveDebounce = window.setTimeout(() => {
     moveDebounce = undefined;
+    if (overlays.aircraftGlobalBusy) return;
+    if (Date.now() < overlays.aircraftGlobalHoldUntil) return;
     const minPoll = openskyMinPollMs();
     const since = Date.now() - lastFetchAt;
     if (lastFetchAt > 0 && since < minPoll) {
@@ -779,6 +836,7 @@ async function syncLayer(on: boolean) {
   wantLive = on;
   stopPoll();
   fetchGen += 1;
+  globalGen += 1;
   if (!on) {
     stopCull();
     lastBatch = [];

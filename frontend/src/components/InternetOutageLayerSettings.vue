@@ -62,7 +62,7 @@
                 @click="overlays.toggleOutageLevel(lv)"
               >
                 <i class="box" :class="{ checked: settings.levels.includes(lv) }" />
-                <span>{{ lv }}</span>
+                <span>{{ levelLabel(lv) }}</span>
               </button>
             </li>
             <li v-if="!facets.levels.length" class="empty">{{ t('overlays.filterNoMatch') }}</li>
@@ -91,6 +91,13 @@ const sliderPct = computed(() => {
 });
 
 const levelOpen = ref(true);
+
+function levelLabel(lv: string) {
+  void locale.value;
+  const key = `outage.level.${String(lv || '').toLowerCase()}`;
+  const hit = t(key);
+  return hit === key ? lv : hit;
+}
 
 const levelCountLabel = computed(() => {
   void locale.value;

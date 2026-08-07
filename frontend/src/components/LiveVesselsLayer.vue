@@ -23,6 +23,7 @@ import {
   type AisSymbolKind,
 } from '@/utils/aisVesselSymbol';
 import { getObjectSnapshot, searchObjects } from '@/api/objects';
+import { getWsUrl } from '@/runtimeConfig';
 import LiveVesselPopup from '@/components/LiveVesselPopup.vue';
 
 const props = defineProps<{ viewer: any }>();
@@ -521,8 +522,7 @@ function disconnectSocket() {
 
 function connectSocket() {
   disconnectSocket();
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const url = `${protocol}//${window.location.host}/ws`;
+  const url = getWsUrl();
   const ws = new WebSocket(url);
   socket = ws;
 

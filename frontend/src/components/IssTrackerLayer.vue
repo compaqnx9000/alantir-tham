@@ -12,12 +12,19 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import * as Cesium from 'cesium';
-import * as satelliteNs from 'satellite.js';
+import {
+  twoline2satrec,
+  propagate,
+  gstime,
+  eciToGeodetic,
+  degreesLong,
+  degreesLat,
+} from 'satellite.js';
 import { useOverlaysStore } from '@/stores/overlays';
 import { useMissionClockStore } from '@/stores/missionClock';
 import type { IssFeature } from '@/types/iss';
 import { isViewerAlive } from '@/utils/cesium';
-import { fetchCelestrakActiveTle } from '@/utils/celestrakTle';
+import { fetchIssTle } from '@/utils/celestrakTle';
 import IssPopup from '@/components/IssPopup.vue';
 
 const props = defineProps<{ viewer: any }>();
@@ -25,7 +32,6 @@ const props = defineProps<{ viewer: any }>();
 const C = Cesium as any;
 const overlays = useOverlaysStore();
 const mission = useMissionClockStore();
-const satellite: any = (satelliteNs as any).default ?? satelliteNs;
 
 const ISS_NORAD = 25544;
 const UPDATE_MS = 2000;
@@ -157,10 +163,10 @@ async function ensureData() {
   if (loaded && satrec) return;
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
-    const text = await fetchCelestrakActiveTle();
+    const text = await fetchIssTle();
     const tle = findIssTle(text);
     if (!tle) throw new Error('ISS (NORAD 25544) not found in TLE catalog');
-    satrec = satellite.twoline2satrec(tle.l1, tle.l2);
+    satrec = twoline2satrec(tle.l1, tle.l2);
     meta = {
       id: String(ISS_NORAD),
       name: tle.name,
@@ -180,17 +186,17 @@ async function ensureData() {
   }
 }
 
-function propagate(now: Date) {
+function propagateIss(now: Date) {
   if (!satrec) return null;
-  const gmst = satellite.gstime(now);
-  const pv = satellite.propagate(satrec, now);
+  const gmst = gstime(now);
+  const pv = propagate(satrec, now);
   const pos = pv?.position as any;
   const vel = pv?.velocity as any;
   if (!pos || typeof pos === 'boolean') return null;
   if (![pos.x, pos.y, pos.z].every((n: number) => Number.isFinite(n))) return null;
-  const gd = satellite.eciToGeodetic(pos, gmst);
-  const lng = satellite.degreesLong(gd.longitude);
-  const lat = satellite.degreesLat(gd.latitude);
+  const gd = eciToGeodetic(pos, gmst);
+  const lng = degreesLong(gd.longitude);
+  const lat = degreesLat(gd.latitude);
   const altKm = gd.height;
   if (![lng, lat, altKm].every(Number.isFinite)) return null;
   let velocityKmS: number | null = null;
@@ -206,7 +212,7 @@ function missionDate() {
 
 function updatePosition() {
   if (!satrec || !meta || !point || !isViewerAlive(props.viewer)) return;
-  const pos = propagate(missionDate());
+  const pos = propagateIss(missionDate());
   if (!pos) return;
   meta.lat = pos.lat;
   meta.lng = pos.lng;
@@ -237,7 +243,7 @@ function showGroundTrack() {
 
   for (let i = 0; i <= samples; i++) {
     const t = new Date(start + i * stepMs);
-    const pos = propagate(t);
+    const pos = propagateIss(t);
     if (!pos) continue;
     // Same altitude as the ISS marker — surface “ground track” looked detached in 3D.
     positions.push(C.Cartesian3.fromDegrees(pos.lng, pos.lat, pos.altKm * 1000));
@@ -299,8 +305,11 @@ function showPrimitives() {
   const fill = C.Color.fromCssColorString(css).withAlpha(0.95);
   const outline = C.Color.fromCssColorString(css);
   const col = new C.PointPrimitiveCollection();
-  const pos = propagate(missionDate());
-  if (!pos) return;
+  const pos = propagateIss(missionDate());
+  if (!pos) {
+    console.warn('[iss] propagate returned null — check TLE / satellite.js');
+    return;
+  }
   meta.lat = pos.lat;
   meta.lng = pos.lng;
   meta.altKm = pos.altKm;
@@ -308,10 +317,12 @@ function showPrimitives() {
 
   point = col.add({
     position: C.Cartesian3.fromDegrees(pos.lng, pos.lat, pos.altKm * 1000),
-    pixelSize: size,
+    pixelSize: Math.max(size, 12),
     color: fill,
     outlineColor: outline,
     outlineWidth: 2,
+    // Keep marker visible even when occluded by the globe silhouette.
+    disableDepthTestDistance: Number.POSITIVE_INFINITY,
     id: { overlayType: 'iss', index: 0 },
   });
   collection = props.viewer.scene.primitives.add(col);

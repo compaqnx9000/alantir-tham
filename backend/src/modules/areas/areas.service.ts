@@ -23,7 +23,7 @@ export async function listAreas(): Promise<Area[]> {
      FROM areas
      ORDER BY created_at DESC`
   );
-  return res.rows.map((row) => ({
+  return res.rows.map((row: any) => ({
     ...row,
     geojson: JSON.parse(row.geojson),
   }));
@@ -117,7 +117,7 @@ export async function findPointInAreas(lon: number, lat: number): Promise<Area[]
      WHERE ST_Intersects(geom, ST_SetSRID(ST_MakePoint($1, $2), 4326))`,
     [lon, lat]
   );
-  return res.rows.map((row) => ({ ...row, geojson: JSON.parse(row.geojson) }));
+  return res.rows.map((row: any) => ({ ...row, geojson: JSON.parse(row.geojson) }));
 }
 
 export async function findTargetsInArea(areaId: string) {

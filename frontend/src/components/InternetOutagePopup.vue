@@ -8,31 +8,31 @@
       <header class="popup-head">
         <i class="accent" />
         <strong class="title gotham-mono">{{ selected.country || '—' }}</strong>
-        <button type="button" class="close" title="Close" @click="emit('close')">✕</button>
+        <button type="button" class="close" :title="t('popup.close')" @click="emit('close')">✕</button>
       </header>
       <div class="popup-body">
         <div class="row">
-          <span class="k">COUNTRY CODE</span>
+          <span class="k">{{ t('outage.countryCode') }}</span>
           <span class="v gotham-mono">{{ dash(selected.countryCode) }}</span>
         </div>
         <div class="row">
-          <span class="k">LEVEL</span>
-          <span class="v level" :class="levelClass">{{ dash(selected.level) }}</span>
+          <span class="k">{{ t('outage.level') }}</span>
+          <span class="v level" :class="levelClass">{{ levelLabel }}</span>
         </div>
         <div class="row">
-          <span class="k">SCORE</span>
+          <span class="k">{{ t('outage.score') }}</span>
           <span class="v gotham-mono">{{ dash(selected.score) }}</span>
         </div>
         <div class="row">
-          <span class="k">BGP SCORE</span>
+          <span class="k">{{ t('outage.bgpScore') }}</span>
           <span class="v gotham-mono">{{ dash(selected.bgpScore) }}</span>
         </div>
         <div class="row">
-          <span class="k">UCSD SCORE</span>
+          <span class="k">{{ t('outage.ucsdScore') }}</span>
           <span class="v gotham-mono">{{ dash(selected.ucsdScore) }}</span>
         </div>
         <div class="row">
-          <span class="k">COORDINATES</span>
+          <span class="k">{{ t('outage.coords') }}</span>
           <span class="v gotham-mono">
             {{ selected.lat.toFixed(4) }}, {{ selected.lng.toFixed(4) }}
           </span>
@@ -49,6 +49,7 @@ import * as Cesium from 'cesium';
 import type { InternetOutageFeature } from '@/types/internetOutage';
 import { dash } from '@/types/internetOutage';
 import { isViewerAlive } from '@/utils/cesium';
+import { useI18n } from '@/composables/useI18n';
 
 const props = defineProps<{
   viewer: any;
@@ -57,10 +58,22 @@ const props = defineProps<{
 
 const emit = defineEmits<{ (e: 'close'): void }>();
 
+const { t } = useI18n();
 const C = Cesium as any;
 const anchor = ref<{ x: number; y: number } | null>(null);
 let removePostRender: (() => void) | null = null;
 let cartesian: any = null;
+
+function translateLevel(raw?: string | null): string {
+  const s = String(raw || '').trim();
+  if (!s) return '—';
+  const key = `outage.level.${s.toLowerCase()}`;
+  const hit = t(key);
+  // useI18n falls back to key itself when missing
+  return hit === key ? s.toUpperCase() : hit;
+}
+
+const levelLabel = computed(() => translateLevel(props.selected?.level));
 
 const levelClass = computed(() => {
   const s = (props.selected?.level || '').toLowerCase();
@@ -227,7 +240,7 @@ onUnmounted(() => {
 }
 
 .v.level {
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .v.level.ok {

@@ -31,7 +31,7 @@ export async function login(username: string, password: string) {
       permissions: user.permissions,
     },
     config.jwtSecret,
-    { expiresIn: config.jwtExpiresIn }
+    { expiresIn: config.jwtExpiresIn } as jwt.SignOptions
   );
 
   const { passwordHash, ...publicUser } = user;

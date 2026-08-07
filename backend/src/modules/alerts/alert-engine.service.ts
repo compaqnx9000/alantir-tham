@@ -26,8 +26,8 @@ interface IotData {
   sensor_id: string;
   sensor_name?: string;
   timestamp: string;
-  lon?: number;
-  lat?: number;
+  lon?: number | null;
+  lat?: number | null;
   value_json: Record<string, any>;
 }
 

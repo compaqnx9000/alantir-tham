@@ -1,4 +1,5 @@
 import { ref, onUnmounted } from 'vue';
+import { getWsUrl } from '@/runtimeConfig';
 
 export function useWebSocket() {
   const socket = ref<WebSocket | null>(null);
@@ -7,8 +8,7 @@ export function useWebSocket() {
 
   function connect() {
     if (socket.value) return;
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${protocol}//${window.location.host}/ws`;
+    const url = getWsUrl();
     const ws = new WebSocket(url);
 
     ws.onopen = () => {

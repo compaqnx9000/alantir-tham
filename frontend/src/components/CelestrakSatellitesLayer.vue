@@ -13,7 +13,15 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import * as Cesium from 'cesium';
-import * as satelliteNs from 'satellite.js';
+import {
+  twoline2satrec,
+  propagate,
+  gstime,
+  eciToGeodetic,
+  eciToEcf,
+  degreesLong,
+  degreesLat,
+} from 'satellite.js';
 import { useOverlaysStore, satsOrbitKey } from '@/stores/overlays';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { ensureSatelliteObject, ensureSatelliteBatch } from '@/api/objects';
@@ -28,8 +36,6 @@ const props = defineProps<{ viewer: any }>();
 const C = Cesium as any;
 const overlays = useOverlaysStore();
 const selectedObject = useSelectedObjectStore();
-// satellite.js@5 exposes either namespace or default export.
-const satellite: any = (satelliteNs as any).default ?? satelliteNs;
 
 const UPDATE_MS = 2000;
 
@@ -248,7 +254,7 @@ function parseTleCatalog(text: string) {
     }
 
     try {
-      const satrec = satellite.twoline2satrec(l1, l2);
+      const satrec = twoline2satrec(l1, l2);
       if (!satrec) continue;
       const noradId = numOrNull(l1.slice(2, 7));
       const inclination = numOrNull(l2.slice(8, 16));
@@ -305,6 +311,10 @@ async function ensureData() {
       fetchCelestrakSatcatOwners().catch(() => null),
     ]);
     entries = parseTleCatalog(text);
+    console.log(`[sats] loaded ${entries.length} TLE records`);
+    if (!entries.length) {
+      throw new Error('No satellites parsed from TLE catalog');
+    }
     if (owners) {
       for (const entry of entries) {
         const id = entry.meta.noradId;
@@ -374,13 +384,13 @@ function passesFilter(meta: CelestrakSatelliteFeature) {
 }
 
 function propagateOne(satrec: any, now: Date, gmst: number) {
-  const pv = satellite.propagate(satrec, now);
+  const pv = propagate(satrec, now);
   const pos = pv?.position as any;
   if (!pos || typeof pos === 'boolean') return null;
   if (![pos.x, pos.y, pos.z].every((n: number) => Number.isFinite(n))) return null;
-  const gd = satellite.eciToGeodetic(pos, gmst);
-  const lng = satellite.degreesLong(gd.longitude);
-  const lat = satellite.degreesLat(gd.latitude);
+  const gd = eciToGeodetic(pos, gmst);
+  const lng = degreesLong(gd.longitude);
+  const lat = degreesLat(gd.latitude);
   const altKm = gd.height;
   if (![lng, lat, altKm].every(Number.isFinite)) return null;
   return { lng, lat, altKm };
@@ -405,7 +415,7 @@ function showPrimitives() {
   const fill = C.Color.fromCssColorString(css || '#67e8f9').withAlpha(0.85);
   const outline = C.Color.fromCssColorString('#e0f7ff');
   const now = new Date();
-  const gmst = satellite.gstime(now);
+  const gmst = gstime(now);
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
@@ -450,16 +460,16 @@ function buildOrbitPositions(satrec: any, meanMotion: number | null) {
   const samples = 180;
   const step = periodMs / samples;
   const start = Date.now();
-  const gmst0 = satellite.gstime(new Date(start));
+  const gmst0 = gstime(new Date(start));
   const positions: any[] = [];
 
   for (let i = 0; i <= samples; i++) {
     const t = new Date(start + i * step);
-    const pv = satellite.propagate(satrec, t);
+    const pv = propagate(satrec, t);
     const pos = pv?.position as any;
     if (!pos || typeof pos === 'boolean') continue;
     if (![pos.x, pos.y, pos.z].every((n: number) => Number.isFinite(n))) continue;
-    const ecf = satellite.eciToEcf(pos, gmst0);
+    const ecf = eciToEcf(pos, gmst0);
     positions.push(new C.Cartesian3(ecf.x * 1000, ecf.y * 1000, ecf.z * 1000));
   }
   return positions;
@@ -493,7 +503,7 @@ function showOrbitForSelected() {
 function updatePositions() {
   if (!isViewerAlive(props.viewer) || !entries.length) return;
   const now = new Date();
-  const gmst = satellite.gstime(now);
+  const gmst = gstime(now);
   const scratch = new C.Cartesian3();
 
   for (let i = 0; i < entries.length; i++) {

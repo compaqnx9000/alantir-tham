@@ -1,13 +1,32 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import cesium from 'vite-plugin-cesium';
+import { existsSync } from 'fs';
 import { resolve } from 'path';
 
-// npm workspaces hoist cesium to the repo root; vite-plugin-cesium
-// resolves these paths relative to the frontend cwd by default.
-const cesiumBuildRoot = resolve(__dirname, '../node_modules/cesium/Build');
+// Monorepo hoists cesium to repo root locally; Docker frontend image uses ./node_modules.
+function resolveCesiumBuildRoot(): string {
+  const candidates = [
+    resolve(__dirname, 'node_modules/cesium/Build'),
+    resolve(__dirname, '../node_modules/cesium/Build'),
+  ];
+  const found = candidates.find((p) => existsSync(resolve(p, 'Cesium/Cesium.js')));
+  if (!found) {
+    throw new Error(
+      `Cesium build not found. Tried:\n${candidates.join('\n')}\nRun npm install in frontend.`
+    );
+  }
+  return found;
+}
+
+const cesiumBuildRoot = resolveCesiumBuildRoot();
 
 export default defineConfig({
+  // Avoid colliding with Cesium's `Assets/` on case-insensitive Windows builds
+  // (Linux nginx would 404 `/assets/...` if files landed in `Assets/`).
+  build: {
+    assetsDir: 'app',
+  },
   plugins: [
     vue(),
     cesium({

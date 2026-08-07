@@ -63,7 +63,7 @@ export async function listInvestigations(limit = 50): Promise<InvestigationRow[]
 
 export async function getInvestigation(id: string): Promise<{
   investigation: InvestigationRow;
-  objects: InvestigationObjectProps[];
+  objects: InvestigationObjectRow[];
 } | null> {
   const res = await pool.query(`SELECT * FROM investigations WHERE id = $1`, [id]);
   if (!res.rows[0]) return null;
@@ -79,7 +79,7 @@ export async function getInvestigation(id: string): Promise<{
   );
   return {
     investigation: mapInv(res.rows[0]),
-    objects: objs.rows.map((r) => ({
+    objects: objs.rows.map((r: any) => ({
       investigationId: r.investigation_id,
       objectId: r.object_id,
       note: r.note || '',
@@ -196,7 +196,7 @@ export async function investigateFromAlert(
   } = {}
 ): Promise<{
   investigation: InvestigationRow;
-  objects: InvestigationObjectProps[];
+  objects: InvestigationObjectRow[];
   task: Awaited<ReturnType<typeof createTaskFromAlert>>;
   pinned: string[];
   acked: boolean;

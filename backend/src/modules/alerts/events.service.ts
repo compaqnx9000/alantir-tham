@@ -4,8 +4,8 @@ export interface CreateEventInput {
   event_type: string;
   severity: number;
   timestamp?: string;
-  lon?: number;
-  lat?: number;
+  lon?: number | null;
+  lat?: number | null;
   track_id?: string;
   sensor_id?: string;
   area_id?: string;

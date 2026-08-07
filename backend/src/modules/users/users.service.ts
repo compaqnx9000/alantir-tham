@@ -34,8 +34,14 @@ export async function findUserByUsername(username: string): Promise<UserWithRole
     [row.id]
   );
 
-  const roles = rolesRes.rows.map((r) => r.name);
-  const permissions = Array.from(new Set(rolesRes.rows.flatMap((r) => r.permissions)));
+  const roles: string[] = rolesRes.rows.map((r: { name: string }) => r.name);
+  const permissions: string[] = Array.from(
+    new Set(
+      rolesRes.rows.flatMap((r: { permissions: unknown }) =>
+        Array.isArray(r.permissions) ? (r.permissions as string[]) : []
+      )
+    )
+  );
 
   return {
     id: row.id,

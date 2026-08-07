@@ -54,11 +54,11 @@ function formatDate(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
-/** Last 2 months relative to now (inclusive of today). */
+/** Last 6 weeks — shorter window reduces GDACS latency on cloud. */
 function buildGdacsUrl() {
   const to = new Date();
   const from = new Date();
-  from.setMonth(from.getMonth() - 2);
+  from.setDate(from.getDate() - 42);
   const params = new URLSearchParams({
     eventlist: 'TC',
     fromDate: formatDate(from),

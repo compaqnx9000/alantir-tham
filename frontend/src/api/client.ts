@@ -1,7 +1,8 @@
 import axios from 'axios';
+import { getApiBaseUrl } from '@/runtimeConfig';
 
 const client = axios.create({
-  baseURL: '/api',
+  baseURL: getApiBaseUrl(),
   timeout: 8000,
 });
 

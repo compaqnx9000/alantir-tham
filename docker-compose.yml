@@ -29,6 +29,9 @@ services:
       DATABASE_URL: postgres://sa:sa123@postgres:5432/sa
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
       AI_SERVICE_URL: http://ai-service:5000
+      AISSTREAM_API_KEY: ${AISSTREAM_API_KEY:-}
+      # When AISStream is unreachable (common on CN cloud), serve demo vessels after timeout.
+      ENABLE_VESSEL_DEMO: ${ENABLE_VESSEL_DEMO:-true}
     depends_on:
       - postgres
       - ai-service
@@ -47,7 +50,12 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_CESIUM_ION_TOKEN: ${VITE_CESIUM_ION_TOKEN:-}
+        VITE_OPENSKY_CLIENT_ID: ${VITE_OPENSKY_CLIENT_ID:-}
+        VITE_OPENSKY_CLIENT_SECRET: ${VITE_OPENSKY_CLIENT_SECRET:-}
     container_name: sa-frontend
     ports:
       - "80:80"

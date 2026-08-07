@@ -619,11 +619,11 @@ export async function findNearbyObjects(opts: {
     await client.query('COMMIT');
     // Keep true meter radius: ST_DWithin used degrees; filter approximate leftovers.
     return res.rows
-      .map((row) => ({
+      .map((row: any) => ({
         ...mapObject(row),
         distanceMeters: Math.round(Number(row.distance_m) || 0),
       }))
-      .filter((r) => r.distanceMeters <= radius)
+      .filter((r: { distanceMeters: number }) => r.distanceMeters <= radius)
       .slice(0, limit);
   } catch (err: any) {
     try {
@@ -1641,11 +1641,11 @@ export async function searchObjects(opts: {
   return {
     items: res.rows.map(mapObject),
     facets: {
-      types: facetRes.rows.map((r) => ({
+      types: facetRes.rows.map((r: any) => ({
         type: String(r.type || 'unknown'),
         count: Number(r.count) || 0,
       })),
-      statuses: statusFacetRes.rows.map((r) => ({
+      statuses: statusFacetRes.rows.map((r: any) => ({
         status: String(r.status || 'unknown'),
         count: Number(r.count) || 0,
       })),
@@ -1958,7 +1958,7 @@ export async function findDuplicateCandidates(
 
     mergeDupCandidates(
       byId,
-      res.rows.map((r) => ({
+      res.rows.map((r: any) => ({
         id: r.id,
         type: r.type,
         name: r.name || '',
@@ -1978,10 +1978,10 @@ export async function findDuplicateCandidates(
   );
   const props = (self.props || {}) as Record<string, any>;
   const mmsi =
-    idKeys.rows.find((r) => r.scheme === 'mmsi')?.value ||
+    idKeys.rows.find((r: any) => r.scheme === 'mmsi')?.value ||
     (props.mmsi != null ? String(props.mmsi).trim() : '');
   const imo =
-    idKeys.rows.find((r) => r.scheme === 'imo')?.value ||
+    idKeys.rows.find((r: any) => r.scheme === 'imo')?.value ||
     (props.imo != null ? String(props.imo).trim() : '');
 
   if (mmsi || imo) {
@@ -2029,7 +2029,7 @@ export async function findDuplicateCandidates(
 
     mergeDupCandidates(
       byId,
-      idRes.rows.map((r) => ({
+      idRes.rows.map((r: any) => ({
         id: r.id,
         type: r.type,
         name: r.name || '',
