@@ -1,19 +1,65 @@
 <template>
-  <div v-if="open" class="intel-backdrop" @click.self="emit('close')">
+  <div
+    v-if="open"
+    class="intel-shell"
+    :class="{
+      'intel-shell--docked': isDocked,
+      'intel-shell--float': isSoloFloating,
+      'intel-shell--grouped': inGroup,
+      'intel-shell--merge-hint': isMergeHint,
+      'intel-shell--hidden':
+        (isDocked && !isActiveTab) || (inGroup && !isGroupActive),
+    }"
+  >
     <aside
       ref="panelRef"
       class="intel-panel"
       role="dialog"
       aria-label="Country Intel"
-      :class="{ dragging, resizing }"
+      :class="{ dragging, resizing, docked: isDocked, grouped: inGroup }"
       :style="panelStyle"
     >
-      <header class="intel-chrome" @mousedown.prevent="onDragStart">
+      <header v-if="!inGroup" class="intel-chrome">
         <span class="chrome-title gotham-mono">• INTEL — {{ identity.name.toUpperCase() }}</span>
-        <div class="chrome-dots">
-          <i class="dot y"></i>
-          <i class="dot g"></i>
-          <i class="dot r" @mousedown.stop @click="emit('close')" title="Close"></i>
+        <span
+          class="vs-grip"
+          role="separator"
+          :aria-label="t('dock.dragUndock')"
+          :title="t('dock.dragUndock')"
+          @mousedown.prevent="onGripDown"
+        />
+        <div class="chrome-actions" data-no-drag>
+          <button
+            type="button"
+            class="chrome-icon-btn"
+            :class="{ pinned: isDocked }"
+            :title="isDocked ? t('dock.undock') : t('dock.dock')"
+            :aria-label="isDocked ? t('dock.undock') : t('dock.dock')"
+            @mousedown.stop
+            @click.stop="toggleDock"
+          >
+            <svg class="chrome-ico pin-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M6.2 1.75h3.6c.35 0 .65.3.65.65v1.7h1.55c.3 0 .55.25.55.55v1.1H3.45v-1.1c0-.3.25-.55.55-.55H5.55v-1.7c0-.35.3-.65.65-.65zM7.35 6.9h1.3V14.1h-1.3V6.9z"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="chrome-icon-btn"
+            title="Close"
+            aria-label="Close"
+            @mousedown.stop
+            @click.stop="emit('close')"
+          >
+            <svg class="chrome-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M3.2 3.2c.3-.3.8-.3 1.1 0L8 6.9l3.7-3.7c.3-.3.8-.3 1.1 0 .3.3.3.8 0 1.1L9.1 8l3.7 3.7c.3.3.3.8 0 1.1-.3.3-.8.3-1.1 0L8 9.1l-3.7 3.7c-.3.3-.8.3-1.1 0-.3-.3-.3-.8 0-1.1L6.9 8 3.2 4.3c-.3-.3-.3-.8 0-1.1z"
+              />
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -33,11 +79,28 @@
             <span class="official">
               {{ identity.officialName }} · {{ identity.capital }} · {{ identity.region }}
             </span>
-            <span class="iso gotham-mono">{{ identity.iso2 }}</span>
           </div>
           <div class="tags">
             <span v-for="tag in identity.tags" :key="tag" class="tag">{{ tag }}</span>
           </div>
+        </div>
+        <div class="id-actions" data-no-drag>
+          <button
+            type="button"
+            class="clear-hl"
+            :title="t('globe.locateCountry')"
+            @click="emit('locate')"
+          >
+            {{ t('globe.locateCountry') }}
+          </button>
+          <button
+            type="button"
+            class="clear-hl"
+            :title="t('globe.clearHighlight')"
+            @click="emit('clear')"
+          >
+            {{ t('globe.clearHighlight') }}
+          </button>
         </div>
       </div>
 
@@ -176,6 +239,7 @@
       </div>
 
       <div
+        v-if="isSoloFloating"
         class="resize-handle"
         title="拖动调整高度"
         @mousedown.prevent="onResizeStart"
@@ -206,19 +270,32 @@ import CountryIntelDemographics from '@/components/CountryIntelDemographics.vue'
 import CountryIntelSecurity from '@/components/CountryIntelSecurity.vue';
 import CountryIntelEnvironment from '@/components/CountryIntelEnvironment.vue';
 import CountryIntelFeed from '@/components/CountryIntelFeed.vue';
+import { useRightDockStore } from '@/stores/rightDock';
+import { useI18n } from '@/composables/useI18n';
 
 const props = defineProps<{
   open: boolean;
   profile: CountryIntelProfile | null;
 }>();
 
-const emit = defineEmits<{ (e: 'close'): void }>();
+const emit = defineEmits<{
+  (e: 'close'): void;
+  (e: 'clear'): void;
+  (e: 'locate'): void;
+}>();
 
+const { t } = useI18n();
+const rightDock = useRightDockStore();
 const tabs = INTEL_TABS;
 /** Target on-screen size in physical px (matches OS display-scale rulers). */
-const PANEL_WIDTH_PX = 510;
+const PANEL_WIDTH_PX = 500;
 const PANEL_HEIGHT_PX = 1000;
 const MIN_HEIGHT_CSS = 280;
+/** Snap back to right dock when released near the edge. */
+const DOCK_SNAP_PX = 56;
+const DOCK_TAB_H = 28; /* float-group bottom tabs */
+const DOCK_TAB_STRIP_W = 28; /* right-dock vertical tabs */
+const UNDOCK_THRESHOLD_PX = 20;
 
 const activeTab = ref<IntelTabId>('overview');
 const panelRef = ref<HTMLElement | null>(null);
@@ -228,13 +305,27 @@ const resizing = ref(false);
 const panelCssWidth = ref(PANEL_WIDTH_PX);
 const panelCssHeight = ref(PANEL_HEIGHT_PX);
 
+const isDocked = computed(() => props.open && rightDock.entries.intel.docked);
+const isFloating = computed(() => props.open && !rightDock.entries.intel.docked);
+const inGroup = computed(() => rightDock.inFloatGroup('intel'));
+const isGroupActive = computed(() => rightDock.isFloatGroupActive('intel'));
+const isSoloFloating = computed(() => isFloating.value && !inGroup.value);
+const isMergeHint = computed(() => rightDock.mergeHintId === 'intel');
+const isActiveTab = computed(() => rightDock.activeId === 'intel');
+const dockWidth = computed(() => rightDock.widthPx);
+const CHROME_H = 36;
+
 let dragOrigin = { mouseX: 0, mouseY: 0, x: 0, y: 0 };
 let resizeOrigin = { mouseY: 0, height: 0 };
+let floatingHeightCss = 0;
+let onWinResize: (() => void) | null = null;
 
-function syncPanelCssSize() {
+function syncPanelCssSize(resetFloatingHeight = false) {
   const dpr = window.devicePixelRatio || 1;
   panelCssWidth.value = Math.round(PANEL_WIDTH_PX / dpr);
-  panelCssHeight.value = Math.round(PANEL_HEIGHT_PX / dpr);
+  if (resetFloatingHeight || !floatingHeightCss) {
+    floatingHeightCss = Math.round(PANEL_HEIGHT_PX / dpr);
+  }
 }
 
 function parentBox() {
@@ -251,40 +342,129 @@ function clampHeight(h: number, top = pos.value.y) {
   return Math.min(Math.max(MIN_HEIGHT_CSS, h), maxH);
 }
 
+function syncFloatRect() {
+  rightDock.setFloatRect('intel', {
+    x: pos.value.x,
+    y: pos.value.y,
+    w: panelCssWidth.value,
+    h: panelCssHeight.value,
+  });
+}
+
+function placeFloating(at?: { x: number; y: number }) {
+  const { w: parentW, h: parentH } = parentBox();
+  const height = clampHeight(floatingHeightCss || panelCssHeight.value, at?.y ?? 12);
+  panelCssHeight.value = height;
+  const x = at?.x ?? Math.max(8, parentW - panelCssWidth.value - 48);
+  const y = at?.y ?? 24;
+  pos.value = {
+    x: Math.min(Math.max(0, x), Math.max(0, parentW - panelCssWidth.value)),
+    y: Math.min(Math.max(0, y), Math.max(0, parentH - height)),
+  };
+  syncFloatRect();
+}
+
+function toggleDock() {
+  if (inGroup.value) {
+    rightDock.dockFloatGroup();
+    return;
+  }
+  if (isDocked.value) {
+    rightDock.undock('intel');
+    syncPanelCssSize();
+    void nextTick(() => placeFloating());
+    return;
+  }
+  rightDock.dock('intel');
+}
+
 watch(
   () => props.open,
-  async (v) => {
-    if (!v) return;
-    activeTab.value = 'overview';
-    syncPanelCssSize();
-    await nextTick();
-    placeDefault();
+  async (v, was) => {
+    if (v) {
+      activeTab.value = 'overview';
+      const name = props.profile?.identity?.name;
+      const label = name ? `INTEL — ${name.toUpperCase()}` : 'INTEL';
+      if (!was) {
+        rightDock.openDocked('intel', label);
+      } else {
+        rightDock.setOpen('intel', true, label);
+      }
+      syncPanelCssSize(true);
+      return;
+    }
+    rightDock.setOpen('intel', false);
   }
 );
 
-function placeDefault() {
-  const { w: parentW, h: parentH } = parentBox();
-  const height = clampHeight(panelCssHeight.value, 12);
-  panelCssHeight.value = height;
-  pos.value = {
-    x: Math.max(8, parentW - panelCssWidth.value - 16),
-    y: Math.max(8, Math.min(12, parentH - height - 8)),
+watch(
+  () => props.profile?.identity?.name,
+  (name) => {
+    if (props.open) {
+      rightDock.setTitle('intel', name ? `INTEL — ${name.toUpperCase()}` : 'INTEL');
+    }
+  }
+);
+
+watch(
+  () => isSoloFloating.value,
+  async (floating) => {
+    if (!floating || !props.open) return;
+    syncPanelCssSize();
+    await nextTick();
+    const stored = rightDock.floatRect.intel;
+    placeFloating({ x: stored.x, y: stored.y });
+  }
+);
+
+const panelStyle = computed(() => {
+  if (isDocked.value) {
+    return {
+      top: '0',
+      right: `${DOCK_TAB_STRIP_W}px`,
+      left: 'auto',
+      bottom: '0',
+      width: `${dockWidth.value}px`,
+      minWidth: `${dockWidth.value}px`,
+      maxWidth: `${dockWidth.value}px`,
+      height: '100%',
+      minHeight: '100%',
+      maxHeight: '100%',
+    };
+  }
+  if (inGroup.value && rightDock.floatGroup) {
+    const g = rightDock.floatGroup;
+    return {
+      left: `${g.x}px`,
+      top: `${g.y + CHROME_H}px`,
+      right: 'auto',
+      width: `${g.w}px`,
+      minWidth: `${g.w}px`,
+      maxWidth: `${g.w}px`,
+      height: `${g.h - CHROME_H - DOCK_TAB_H}px`,
+      minHeight: `${g.h - CHROME_H - DOCK_TAB_H}px`,
+      maxHeight: `${g.h - CHROME_H - DOCK_TAB_H}px`,
+    };
+  }
+  return {
+    left: `${pos.value.x}px`,
+    top: `${pos.value.y}px`,
+    right: 'auto',
+    width: `${panelCssWidth.value}px`,
+    minWidth: `${panelCssWidth.value}px`,
+    maxWidth: `${panelCssWidth.value}px`,
+    height: `${panelCssHeight.value}px`,
+    minHeight: `${MIN_HEIGHT_CSS}px`,
+    maxHeight: 'none',
   };
+});
+
+function stageEl() {
+  return panelRef.value?.closest('.globe-stage') as HTMLElement | null;
 }
 
-const panelStyle = computed(() => ({
-  left: `${pos.value.x}px`,
-  top: `${pos.value.y}px`,
-  width: `${panelCssWidth.value}px`,
-  minWidth: `${panelCssWidth.value}px`,
-  maxWidth: `${panelCssWidth.value}px`,
-  height: `${panelCssHeight.value}px`,
-  minHeight: `${MIN_HEIGHT_CSS}px`,
-  maxHeight: 'none',
-}));
-
-function onDragStart(e: MouseEvent) {
-  if (e.button !== 0) return;
+function onGripDown(e: MouseEvent) {
+  if (e.button !== 0 || inGroup.value) return;
   dragging.value = true;
   dragOrigin = {
     mouseX: e.clientX,
@@ -296,12 +476,54 @@ function onDragStart(e: MouseEvent) {
   window.addEventListener('mouseup', onDragEnd);
 }
 
+function undockAtPointer(e: MouseEvent) {
+  syncPanelCssSize();
+  const stage = stageEl();
+  const rect = stage?.getBoundingClientRect();
+  const parentW = stage?.clientWidth ?? window.innerWidth;
+  const parentH = stage?.clientHeight ?? window.innerHeight;
+  const floatH = clampHeight(
+    floatingHeightCss || Math.round(parentH * 0.85),
+    12
+  );
+  floatingHeightCss = floatH;
+  panelCssHeight.value = floatH;
+
+  const localX = rect ? e.clientX - rect.left : e.clientX;
+  const localY = rect ? e.clientY - rect.top : e.clientY;
+  const nextX = Math.min(
+    Math.max(0, localX - panelCssWidth.value * 0.45),
+    Math.max(0, parentW - panelCssWidth.value)
+  );
+  const nextY = Math.min(
+    Math.max(0, localY - 16),
+    Math.max(0, parentH - floatH)
+  );
+  pos.value = { x: nextX, y: nextY };
+  syncFloatRect();
+  rightDock.undock('intel');
+  dragOrigin = {
+    mouseX: e.clientX,
+    mouseY: e.clientY,
+    x: nextX,
+    y: nextY,
+  };
+}
+
 function onDragMove(e: MouseEvent) {
   if (!dragging.value) return;
+
+  if (isDocked.value) {
+    const dx = e.clientX - dragOrigin.mouseX;
+    const dy = e.clientY - dragOrigin.mouseY;
+    if (Math.hypot(dx, dy) < UNDOCK_THRESHOLD_PX) return;
+    undockAtPointer(e);
+    return;
+  }
+
   const { w: parentW, h: parentH } = parentBox();
   const panelW = panelCssWidth.value;
   const panelH = panelCssHeight.value;
-
   let nextX = dragOrigin.x + (e.clientX - dragOrigin.mouseX);
   let nextY = dragOrigin.y + (e.clientY - dragOrigin.mouseY);
 
@@ -309,16 +531,51 @@ function onDragMove(e: MouseEvent) {
   nextY = Math.min(Math.max(0, nextY), Math.max(0, parentH - panelH));
 
   pos.value = { x: nextX, y: nextY };
+  syncFloatRect();
+  rightDock.findMergeTarget('intel', {
+    x: nextX,
+    y: nextY,
+    w: panelW,
+    h: panelH,
+  });
 }
 
 function onDragEnd() {
+  if (!dragging.value) {
+    window.removeEventListener('mousemove', onDragMove);
+    window.removeEventListener('mouseup', onDragEnd);
+    return;
+  }
   dragging.value = false;
   window.removeEventListener('mousemove', onDragMove);
   window.removeEventListener('mouseup', onDragEnd);
+
+  if (isDocked.value) {
+    rightDock.clearMergeHint();
+    return;
+  }
+  syncFloatRect();
+  const target = rightDock.findMergeTarget('intel', {
+    x: pos.value.x,
+    y: pos.value.y,
+    w: panelCssWidth.value,
+    h: panelCssHeight.value,
+  });
+  if (target) {
+    rightDock.mergeFloatWindows('intel', target);
+    rightDock.clearMergeHint();
+    return;
+  }
+  rightDock.clearMergeHint();
+  const parentW = stageEl()?.clientWidth ?? window.innerWidth;
+  const distToRight = parentW - (pos.value.x + panelCssWidth.value);
+  if (distToRight <= DOCK_SNAP_PX) {
+    rightDock.dock('intel');
+  }
 }
 
 function onResizeStart(e: MouseEvent) {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || !isSoloFloating.value) return;
   resizing.value = true;
   resizeOrigin = {
     mouseY: e.clientY,
@@ -332,6 +589,7 @@ function onResizeMove(e: MouseEvent) {
   if (!resizing.value) return;
   const next = resizeOrigin.height + (e.clientY - resizeOrigin.mouseY);
   panelCssHeight.value = clampHeight(next);
+  floatingHeightCss = panelCssHeight.value;
 }
 
 function onResizeEnd() {
@@ -340,9 +598,18 @@ function onResizeEnd() {
   window.removeEventListener('mouseup', onResizeEnd);
 }
 
+onWinResize = () => {
+  if (!props.open || !isSoloFloating.value) return;
+  syncPanelCssSize();
+  placeFloating(pos.value);
+};
+window.addEventListener('resize', onWinResize);
+
 onUnmounted(() => {
   onDragEnd();
   onResizeEnd();
+  if (onWinResize) window.removeEventListener('resize', onWinResize);
+  rightDock.setOpen('intel', false);
 });
 
 const identity = computed(
@@ -425,12 +692,33 @@ function formatRate(rate: number) {
 </script>
 
 <style scoped>
-.intel-backdrop {
+.intel-shell {
   position: absolute;
   inset: 0;
-  z-index: 30;
-  background: transparent;
+  z-index: 29;
   pointer-events: none;
+}
+
+.intel-shell--docked {
+  z-index: 29;
+}
+
+.intel-shell--float {
+  z-index: 32;
+}
+
+.intel-shell--grouped {
+  z-index: 34;
+}
+
+.intel-shell--merge-hint .intel-panel {
+  outline: 2px solid rgba(0, 255, 157, 0.75);
+  outline-offset: -2px;
+}
+
+.intel-shell--hidden {
+  visibility: hidden;
+  pointer-events: none !important;
 }
 
 .intel-panel {
@@ -447,11 +735,28 @@ function formatRate(rate: number) {
   font-family: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
   pointer-events: auto;
   z-index: 31;
+  transition: border-radius 0.12s ease, box-shadow 0.12s ease;
+}
+
+.intel-panel.docked {
+  border-radius: 0;
+  border: none;
+  border-left: 1px solid rgba(0, 255, 157, 0.28);
+  box-shadow: none;
+  z-index: 29;
+}
+
+.intel-panel.grouped {
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  z-index: 34;
 }
 
 .intel-panel.dragging,
 .intel-panel.resizing {
   user-select: none;
+  transition: none;
 }
 
 .intel-panel.dragging {
@@ -489,44 +794,89 @@ function formatRate(rate: number) {
   height: 36px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0 0.85rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   background: #0a0c10;
-  cursor: grab;
-}
-
-.intel-panel.dragging .intel-chrome {
-  cursor: grabbing;
 }
 
 .chrome-title {
+  flex-shrink: 0;
   font-size: 11px;
   letter-spacing: 0.12em;
   color: #8b9099;
 }
 
-.chrome-dots {
+/* Visual Studio–style dotted drag grip */
+.vs-grip {
+  flex: 1;
+  align-self: center;
+  min-width: 56px;
+  height: 50%;
+  margin: 0 0.25rem;
+  cursor: grab;
+  border-radius: 2px;
+  opacity: 0.55;
+  background-image: radial-gradient(
+    circle at center,
+    rgba(200, 205, 215, 0.85) 1.05px,
+    transparent 1.2px
+  );
+  background-size: 5px 5px;
+  background-position: center;
+}
+
+.vs-grip:hover {
+  opacity: 0.9;
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.intel-panel.dragging .vs-grip {
+  cursor: grabbing;
+  opacity: 1;
+}
+
+.chrome-actions {
   display: flex;
-  gap: 0.35rem;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
-.chrome-dots .dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.chrome-dots .y {
-  background: #e6b422;
-}
-.chrome-dots .g {
-  background: #3dff9a;
-}
-.chrome-dots .r {
-  background: #e85d5d;
+.chrome-icon-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #c8c8c8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+}
+
+.chrome-icon-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.chrome-icon-btn:not(.pinned) .pin-ico {
+  transform: rotate(45deg);
+}
+
+.chrome-ico {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.pin-ico {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.12s ease;
 }
 
 .intel-identity {
@@ -536,6 +886,32 @@ function formatRate(rate: number) {
   padding: 1rem 1rem 0.75rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   min-width: 0;
+}
+
+.id-actions {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+
+.clear-hl {
+  padding: 0.28rem 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  background: transparent;
+  color: #9aa0aa;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.clear-hl:hover {
+  color: #e8e8e8;
+  border-color: rgba(255, 255, 255, 0.35);
 }
 
 .flag {
@@ -581,12 +957,6 @@ function formatRate(rate: number) {
 .official {
   font-size: 11px;
   color: #8b9099;
-}
-
-.iso {
-  margin-left: auto;
-  font-size: 12px;
-  color: #6a707a;
 }
 
 .tags {

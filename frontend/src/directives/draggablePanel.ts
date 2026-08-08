@@ -3,6 +3,8 @@ import type { DirectiveBinding, ObjectDirective } from 'vue';
 export type DraggablePanelOptions = {
   /** Drag handle selector. Default: `header, [data-drag-handle]` */
   handle?: string;
+  /** When true, panel is not draggable. */
+  disabled?: boolean;
 };
 
 type State = {
@@ -32,8 +34,13 @@ function cleanup(el: HTMLElement) {
   states.delete(el);
 }
 
-function setup(el: HTMLElement, binding: DirectiveBinding<DraggablePanelOptions | undefined>) {
+function setup(el: HTMLElement, binding: DirectiveBinding<DraggablePanelOptions | undefined | false>) {
   cleanup(el);
+
+  if (binding.value === false || binding.value?.disabled) {
+    el.style.translate = '';
+    return;
+  }
 
   const handle = resolveHandle(el, binding.value);
   handle.classList.add('is-drag-handle');
@@ -80,13 +87,21 @@ function setup(el: HTMLElement, binding: DirectiveBinding<DraggablePanelOptions 
 }
 
 /** Make a floating panel / popup draggable by its header. */
-export const vDraggablePanel: ObjectDirective<HTMLElement, DraggablePanelOptions | undefined> = {
+export const vDraggablePanel: ObjectDirective<
+  HTMLElement,
+  DraggablePanelOptions | undefined | false
+> = {
   mounted(el, binding) {
     setup(el, binding);
   },
   updated(el, binding) {
+    const disabled = binding.value === false || binding.value?.disabled;
     const state = states.get(el);
-    const nextHandle = resolveHandle(el, binding.value);
+    if (disabled) {
+      if (state) setup(el, binding);
+      return;
+    }
+    const nextHandle = resolveHandle(el, binding.value || undefined);
     if (!state || state.handle !== nextHandle) {
       setup(el, binding);
     }

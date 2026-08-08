@@ -818,6 +818,8 @@ function onLeftClick(click: any) {
   const entry = byIcao.get(String(id.icao24 || '').toLowerCase());
   if (!entry) return;
   selected.value = { ...entry.meta };
+  // If object panel already open, switch to this target without requiring「打开对象」.
+  if (selectedObject.open) void openAircraftObject(selected.value);
 }
 
 function bindHandler() {

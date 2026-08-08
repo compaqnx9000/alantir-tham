@@ -556,6 +556,8 @@ function onLeftClick(click: any) {
   // Keep orbit checkbox state; refresh orbit for newly selected sat if on.
   if (orbitOn.value) showOrbitForSelected();
   else clearOrbit();
+  // If object panel already open, switch to this target without requiring「打开对象」.
+  if (selectedObject.open) void openSatelliteObject(selected.value);
 }
 
 function bindHandler() {

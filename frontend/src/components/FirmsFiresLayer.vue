@@ -4,7 +4,7 @@
     :viewer="viewer"
     :selected="selected"
     @close="selected = null"
-    @open-object="openFireObject"
+    @open-object="() => openFireObject(selected)"
   />
 </template>
 
@@ -247,7 +247,8 @@ function onLeftClick(click: any) {
   const point = visible[id.index];
   if (!point) return;
   selected.value = point;
-  void openFireObject(point);
+  // If object panel already open, switch to this target without requiring「打开对象」.
+  if (selectedObject.open) void openFireObject(point);
 }
 
 function bindHandler() {

@@ -8,7 +8,14 @@ import * as Cesium from 'cesium';
 import { findCountryAt, type CountryFeature, type CountryHit } from '@/utils/countryPick';
 import { isViewerAlive } from '@/utils/cesium';
 
-const props = defineProps<{ viewer: any }>();
+const props = withDefaults(
+  defineProps<{
+    viewer: any;
+    /** When false, globe clicks do not select countries (default off). */
+    enabled?: boolean;
+  }>(),
+  { enabled: false }
+);
 const emit = defineEmits<{
   (e: 'select', country: CountryHit | null): void;
 }>();
@@ -107,6 +114,7 @@ async function highlightCountry(hit: CountryHit) {
 }
 
 async function onLeftClick(click: { position: any }) {
+  if (!props.enabled) return;
   if (!isViewerAlive(props.viewer)) return;
 
   const picked = props.viewer.scene.pick(click.position);
@@ -149,6 +157,7 @@ async function onLeftClick(click: { position: any }) {
 
 function bindHandler() {
   unbindHandler();
+  if (!props.enabled) return;
   if (!isViewerAlive(props.viewer)) return;
   handler = new C.ScreenSpaceEventHandler(props.viewer.scene.canvas);
   handler.setInputAction(onLeftClick, C.ScreenSpaceEventType.LEFT_CLICK);
@@ -163,13 +172,29 @@ function unbindHandler() {
 
 onMounted(() => {
   bindHandler();
-  ensureLoaded().catch((err) => console.warn(err));
+  if (props.enabled) {
+    ensureLoaded().catch((err) => console.warn(err));
+  }
 });
 
 watch(
   () => props.viewer,
   () => {
     bindHandler();
+  }
+);
+
+watch(
+  () => props.enabled,
+  async (on) => {
+    if (on) {
+      bindHandler();
+      ensureLoaded().catch((err) => console.warn(err));
+      return;
+    }
+    unbindHandler();
+    await clearHighlight();
+    emit('select', null);
   }
 );
 

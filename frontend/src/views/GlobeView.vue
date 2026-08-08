@@ -1,7 +1,7 @@
 <template>
   <div class="globe-page">
     <main class="globe-stage">
-      <CesiumGlobe @ready="onViewerReady" />
+      <CesiumGlobe ref="cesiumGlobeRef" @ready="onViewerReady" />
       <BasemapController v-if="viewer" :viewer="viewer" />
       <SensorLayer v-if="viewer" :viewer="viewer" />
       <AreaLayer v-if="viewer" :viewer="viewer" />
@@ -38,12 +38,18 @@
       <ObjectTrackLayer v-if="viewer" :viewer="viewer" />
       <BufferRingLayer v-if="viewer" :viewer="viewer" />
       <GeoResultsLayer v-if="viewer" :viewer="viewer" />
-      <CountryPickLayer v-if="viewer" ref="countryPickRef" :viewer="viewer" @select="onCountrySelect" />
+      <CountryPickLayer
+        v-if="viewer"
+        ref="countryPickRef"
+        :viewer="viewer"
+        :enabled="countryPickMode"
+        @select="onCountrySelect"
+      />
 
       <div class="hud-top">
         <ObjectSearch ref="objectSearchRef" class="hud-search" />
       </div>
-      <div class="hud-clock-wrap">
+      <div class="hud-clock-wrap" :style="clockWrapStyle">
         <button
           type="button"
           class="gotham-mono clock hud-clock"
@@ -57,21 +63,6 @@
         </button>
         <MissionClockBar v-if="clockMenuOpen" @close="clockMenuOpen = false" />
       </div>
-      <div class="hud-country" v-if="selectedCountry">
-        <div class="hud-country-text">
-          <span class="gotham-label">{{ t('globe.country') }}</span>
-          <strong>{{ selectedCountry.name }}</strong>
-          <span class="gotham-mono meta">
-            {{ selectedCountry.iso2 || '—' }}
-            <span class="sep">·</span>
-            {{ selectedCountry.iso3 || '—' }}
-          </span>
-        </div>
-        <button type="button" class="clear-country" @click="clearCountry">
-          {{ t('globe.clearHighlight') }}
-        </button>
-      </div>
-
       <!-- Compact Cesium-style tool rail (icon-only). Page nav stays in AppShell rail. -->
       <div
         v-if="showChipBar"
@@ -81,6 +72,32 @@
         role="toolbar"
         :aria-label="t('globe.tools')"
       >
+        <button
+          type="button"
+          class="hud-chip"
+          :title="t('globe.home')"
+          :aria-label="t('globe.home')"
+          @click="flyHome"
+        >
+          <svg class="hud-chip-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 3.1 2.8 10.5h2.4V20.2h5.1v-5.6h3.4v5.6h5.1V10.5h2.4L12 3.1zm1.7 5.6h-3.4V7.2c0-.9.7-1.6 1.7-1.6s1.7.7 1.7 1.6v1.5z"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="hud-chip"
+          :title="sceneModeTitle"
+          :aria-label="sceneModeTitle"
+          @click="cycleSceneMode"
+        >
+          <!-- Cesium official SceneModePicker glyphs (3D / 2D / Columbus) -->
+          <svg class="hud-chip-ico" viewBox="0 0 64 64" aria-hidden="true">
+            <path :d="sceneModeIconPath" fill="currentColor" />
+          </svg>
+        </button>
         <button
           v-if="!overlaysOpen"
           type="button"
@@ -186,6 +203,25 @@
         <button
           type="button"
           class="hud-chip"
+          :class="{ active: countryPickMode }"
+          :title="t('globe.countryPickToggle')"
+          :aria-label="t('globe.countryPickChip')"
+          :aria-pressed="countryPickMode"
+          @click="toggleCountryPickMode"
+        >
+          <svg class="hud-chip-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 2.5c-3.6 0-6.5 2.9-6.5 6.5 0 4.6 6.5 12.5 6.5 12.5S18.5 13.6 18.5 9c0-3.6-2.9-6.5-6.5-6.5Zm0 9.2a2.7 2.7 0 1 1 0-5.4 2.7 2.7 0 0 1 0 5.4Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="hud-chip"
           :class="{ active: selectionSet.boxMode }"
           :title="t('boxSelect.toggle')"
           :aria-label="t('boxSelect.chip')"
@@ -249,13 +285,19 @@
       <SelectionSetPanel />
       <BoxSelectLayer v-if="viewer" :viewer="viewer" />
 
+      <RightDockHost @close-intel="clearCountry" />
+      <FloatTabHost @close-intel="clearCountry" />
+
       <CountryIntelPanel
         :open="intelOpen"
         :profile="intelProfile"
-        @close="closeIntel"
+        @close="clearCountry"
+        @clear="clearCountry"
+        @locate="locateSelectedCountry"
       />
 
       <ObjectPanel
+        dockable
         :open="selectedObject.open"
         :object-id="selectedObject.objectId"
         :alias-scheme="selectedObject.aliasScheme"
@@ -301,6 +343,7 @@ import { useIotStore } from '@/stores/iot';
 import { useTrackStore } from '@/stores/tracks';
 import { useAlertsStore } from '@/stores/alerts';
 import { useMissionClockStore } from '@/stores/missionClock';
+import { useRightDockStore } from '@/stores/rightDock';
 import { useAreasStore } from '@/stores/areas';
 import { useAiStore } from '@/stores/ai';
 import { useTasksUiStore } from '@/stores/tasksUi';
@@ -313,6 +356,8 @@ import TrackLayer from '@/components/TrackLayer.vue';
 import SatelliteLayer from '@/components/SatelliteLayer.vue';
 import CountryPickLayer from '@/components/CountryPickLayer.vue';
 import CountryIntelPanel from '@/components/CountryIntelPanel.vue';
+import RightDockHost from '@/components/RightDockHost.vue';
+import FloatTabHost from '@/components/FloatTabHost.vue';
 import OverlaysPanel from '@/components/OverlaysPanel.vue';
 import MilitaryBasesLayer from '@/components/MilitaryBasesLayer.vue';
 import EarthquakesLayer from '@/components/EarthquakesLayer.vue';
@@ -343,7 +388,11 @@ import IssTrackerLayer from '@/components/IssTrackerLayer.vue';
 import NuclearFacilitiesLayer from '@/components/NuclearFacilitiesLayer.vue';
 import BorderWaitTimesLayer from '@/components/BorderWaitTimesLayer.vue';
 import DayNightLayer from '@/components/DayNightLayer.vue';
-import type { CountryHit } from '@/utils/countryPick';
+import { countryBbox, type CountryHit } from '@/utils/countryPick';
+import {
+  sceneModePath,
+  type SceneModeKey,
+} from '@/utils/cesiumSceneModeIcons';
 import type { CountryIntelProfile } from '@/types/countryIntel';
 
 const { t } = useI18n();
@@ -356,7 +405,55 @@ const iot = useIotStore();
 const tracks = useTrackStore();
 const alerts = useAlertsStore();
 const mission = useMissionClockStore();
+const rightDock = useRightDockStore();
 const clockMenuOpen = ref(false);
+
+/** Keep UTC clock clear of the right dock. */
+const clockWrapStyle = computed(() => {
+  let rightPx = 16;
+  if (rightDock.hasDocked) {
+    const dockW = rightDock.contentExpanded
+      ? rightDock.widthPx + rightDock.tabStripPx
+      : rightDock.tabStripPx;
+    rightPx = Math.max(rightPx, dockW + 20);
+  }
+  return { right: `${rightPx}px` };
+});
+
+const cesiumGlobeRef = ref<{
+  flyHome: () => void;
+  cycleSceneMode: () => void;
+} | null>(null);
+
+const sceneModeKey = ref<SceneModeKey>('3d');
+const sceneModeIconPath = computed(() => sceneModePath(sceneModeKey.value));
+const sceneModeTitle = computed(() => {
+  if (sceneModeKey.value === '2d') return t('globe.sceneMode2d');
+  if (sceneModeKey.value === 'cv') return t('globe.sceneModeCv');
+  return t('globe.sceneMode3d');
+});
+
+let morphCompleteRemover: (() => void) | null = null;
+
+function syncSceneModeFromViewer() {
+  const v = viewer.value;
+  if (!v || v.isDestroyed?.()) return;
+  const CesiumAny = Cesium as any;
+  const mode = v.scene.mode;
+  // Ignore MORPHING — wait for morphComplete.
+  if (mode === CesiumAny.SceneMode.MORPHING) return;
+  if (mode === CesiumAny.SceneMode.SCENE2D) sceneModeKey.value = '2d';
+  else if (mode === CesiumAny.SceneMode.COLUMBUS_VIEW) sceneModeKey.value = 'cv';
+  else sceneModeKey.value = '3d';
+}
+
+function flyHome() {
+  cesiumGlobeRef.value?.flyHome();
+}
+
+function cycleSceneMode() {
+  cesiumGlobeRef.value?.cycleSceneMode();
+}
 
 function toggleClockMenu() {
   clockMenuOpen.value = !clockMenuOpen.value;
@@ -373,6 +470,8 @@ const C = Cesium as any;
 const viewer = ref<any>(null);
 const selectedCountry = ref<CountryHit | null>(null);
 const countryPickRef = ref<InstanceType<typeof CountryPickLayer> | null>(null);
+/** Off by default — clicking the globe should not steal clicks from aircraft/ports. */
+const countryPickMode = ref(false);
 const intelOpen = ref(false);
 const overlaysOpen = ref(false);
 const explorerOpen = ref(false);
@@ -591,6 +690,18 @@ watch(
 
 function onViewerReady(v: any) {
   viewer.value = v;
+  morphCompleteRemover?.();
+  morphCompleteRemover = null;
+  syncSceneModeFromViewer();
+  const onMorphDone = () => syncSceneModeFromViewer();
+  v.scene.morphComplete.addEventListener(onMorphDone);
+  morphCompleteRemover = () => {
+    try {
+      v.scene.morphComplete.removeEventListener(onMorphDone);
+    } catch {
+      // ignore
+    }
+  };
 }
 
 async function loadKoreaTemplate() {
@@ -633,8 +744,11 @@ async function onCountrySelect(country: CountryHit | null) {
   }
 }
 
-function closeIntel() {
-  intelOpen.value = false;
+function toggleCountryPickMode() {
+  countryPickMode.value = !countryPickMode.value;
+  if (!countryPickMode.value) {
+    clearCountry();
+  }
 }
 
 function clearCountry() {
@@ -644,17 +758,51 @@ function clearCountry() {
   (countryPickRef.value as any)?.clear?.();
 }
 
+/** Fly camera to the currently selected country's bounds. */
+function locateSelectedCountry() {
+  const hit = selectedCountry.value;
+  const v = viewer.value;
+  if (!hit || !v || v.isDestroyed?.()) return;
+  const box = countryBbox(hit.feature);
+  if (!box) return;
+  let [minLon, minLat, maxLon, maxLat] = box;
+  // Antimeridian / huge spans: fall back to bbox center.
+  if (maxLon - minLon > 180) {
+    const lon = (minLon + maxLon) / 2;
+    const lat = (minLat + maxLat) / 2;
+    flyToObject(lat, lon, 2.8e6);
+    return;
+  }
+  // Pad slightly so borders aren't flush to the viewport edge.
+  const padLon = Math.max(0.5, (maxLon - minLon) * 0.08);
+  const padLat = Math.max(0.5, (maxLat - minLat) * 0.08);
+  minLon = Math.max(-180, minLon - padLon);
+  maxLon = Math.min(180, maxLon + padLon);
+  minLat = Math.max(-85, minLat - padLat);
+  maxLat = Math.min(85, maxLat + padLat);
+  try {
+    v.camera.flyTo({
+      destination: C.Rectangle.fromDegrees(minLon, minLat, maxLon, maxLat),
+      duration: 0.75,
+    });
+  } catch {
+    const lon = (minLon + maxLon) / 2;
+    const lat = (minLat + maxLat) / 2;
+    flyToObject(lat, lon, 2.8e6);
+  }
+}
+
 function onObjectNavigate(id: string, title?: string) {
   selectedObject.navigateTo(id, { title });
 }
 
-function flyToObject(lat: number, lng: number) {
+function flyToObject(lat: number, lng: number, height = 4.5e5) {
   const v = viewer.value;
   if (!v || v.isDestroyed?.()) return;
   try {
     // Short hop — long flyTo + vessel cull used to lock the main thread.
     v.camera.flyTo({
-      destination: C.Cartesian3.fromDegrees(lng, lat, 4.5e5),
+      destination: C.Cartesian3.fromDegrees(lng, lat, height),
       duration: 0.55,
     });
   } catch {
@@ -681,6 +829,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  morphCompleteRemover?.();
+  morphCompleteRemover = null;
   viewer.value = null;
   if (missionTickTimer != null) window.clearInterval(missionTickTimer);
   window.removeEventListener('resize', syncOverlaysPanelCssWidth);
@@ -801,8 +951,7 @@ onBeforeUnmount(() => {
 .hud-clock-wrap {
   position: absolute;
   top: 18px;
-  /* Clear Cesium toolbar (home + scene mode) on the far right */
-  right: 104px;
+  right: 16px;
   z-index: 100;
   pointer-events: auto;
 }
@@ -851,58 +1000,6 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(212, 160, 23, 0.45);
   border-radius: 2px;
   color: #d4a017;
-}
-
-.hud-country {
-  position: absolute;
-  left: 16px;
-  bottom: 28px;
-  z-index: 4;
-  display: flex;
-  align-items: flex-end;
-  gap: 0.65rem;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid rgba(212, 160, 23, 0.45);
-  background: rgba(7, 9, 12, 0.78);
-  backdrop-filter: blur(6px);
-  pointer-events: auto;
-}
-
-.hud-country-text strong {
-  display: block;
-  margin-top: 0.15rem;
-  font-size: 1.05rem;
-  letter-spacing: 0.04em;
-  color: var(--gotham-accent);
-}
-
-.hud-country .meta {
-  display: block;
-  margin-top: 0.15rem;
-  font-size: 10px;
-  color: var(--gotham-text-muted);
-}
-
-.hud-country .sep {
-  margin: 0 0.25rem;
-  color: var(--gotham-text-dim);
-}
-
-.clear-country {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: transparent;
-  color: var(--gotham-text-muted);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 0.3rem 0.45rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.clear-country:hover {
-  color: var(--gotham-accent);
-  border-color: rgba(212, 160, 23, 0.45);
 }
 
 .clock {

@@ -4,7 +4,7 @@
     :viewer="viewer"
     :selected="selected"
     @close="selected = null"
-    @open-object="openPortObject"
+    @open-object="() => openPortObject(selected)"
   />
 </template>
 
@@ -32,8 +32,11 @@ const selectedObject = useSelectedObjectStore();
 const selected = ref<PortFeature | null>(null);
 
 async function openPortObject(port?: PortFeature | null) {
-  const p = port || selected.value;
-  if (!p) return;
+  const p =
+    port && typeof port === 'object' && 'id' in port && Number.isFinite(port.lat)
+      ? port
+      : selected.value;
+  if (!p?.id) return;
   try {
     const res = await ensurePortObject(p);
     const obj = res.data?.data;
@@ -202,7 +205,8 @@ function onLeftClick(click: any) {
   const port = ports[id.index];
   if (!port) return;
   selected.value = port;
-  void openPortObject(port);
+  // If object panel already open, switch to this target without requiring「打开对象」.
+  if (selectedObject.open) void openPortObject(port);
 }
 
 function bindHandler() {

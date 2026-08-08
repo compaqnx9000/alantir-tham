@@ -4,7 +4,7 @@
     :viewer="viewer"
     :selected="selected"
     @close="selected = null"
-    @open-object="openBaseObject"
+    @open-object="() => openBaseObject(selected)"
   />
 </template>
 
@@ -207,7 +207,8 @@ function onLeftClick(click: any) {
   const base = byId.get(String(id.baseId)) || null;
   if (!base) return;
   selected.value = base;
-  void openBaseObject(base);
+  // If object panel already open, switch to this target without requiring「打开对象」.
+  if (selectedObject.open) void openBaseObject(base);
 }
 
 function bindHandler() {

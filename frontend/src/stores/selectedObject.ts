@@ -11,6 +11,8 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
   const aliasValue = ref<string | null>(null);
   const fallbackTitle = ref<string>('');
   const flyTo = ref<{ lat: number; lng: number } | null>(null);
+  /** Bumps on every open request so dock can refocus even if the same object is already open. */
+  const openNonce = ref(0);
   /** Stack of previous objects when drilling via links (back button). */
   const historyStack = ref<{ id: string; title: string }[]>([]);
 
@@ -101,6 +103,7 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
       flyTo.value = null;
     }
     open.value = true;
+    openNonce.value += 1;
     try {
       useRecentObjectsStore().push({
         id: nextId,
@@ -155,6 +158,7 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
       flyTo.value = null;
     }
     open.value = true;
+    openNonce.value += 1;
   }
 
   function clearFlyTo() {
@@ -275,6 +279,7 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
     aliasValue,
     fallbackTitle,
     flyTo,
+    openNonce,
     historyStack,
     canGoBack,
     trackObjectId,

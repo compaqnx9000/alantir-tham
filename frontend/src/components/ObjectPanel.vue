@@ -1,23 +1,78 @@
 <template>
-  <aside v-if="open" v-draggable-panel class="object-panel" role="dialog" :aria-label="t('object.panel')">
-    <header class="op-head">
-      <div class="op-title">
-        <div class="op-title-row">
+  <aside
+    v-if="open"
+    ref="objectPanelRef"
+    class="object-panel"
+    :class="{
+      'object-panel--docked': isDocked,
+      'object-panel--float': isSoloFloating,
+      'object-panel--grouped': inGroup,
+      'object-panel--merge-hint': isMergeHint,
+      'object-panel--hidden':
+        (isDocked && !isActiveTab) || (inGroup && !isGroupActive),
+      'is-dragging': objDragging,
+    }"
+    :style="objectFloatStyle"
+    role="dialog"
+    :aria-label="t('object.panel')"
+    v-draggable-panel="dockable ? false : undefined"
+  >
+      <header v-if="!inGroup" class="op-head">
+        <button
+          v-if="selectedObject.canGoBack"
+          type="button"
+          class="back"
+          data-no-drag
+          :title="t('object.back')"
+          @click="selectedObject.goBack()"
+        >
+          ←
+        </button>
+        <span class="op-chrome-title gotham-mono">
+          • {{ t('object.panel') }} — {{ title }}
+        </span>
+        <span
+          v-if="dockable"
+          class="vs-grip"
+          role="separator"
+          :aria-label="t('dock.dragUndock')"
+          :title="t('dock.dragUndock')"
+          @mousedown.prevent="onObjectGripDown"
+        />
+        <div class="op-head-actions" data-no-drag>
           <button
-            v-if="selectedObject.canGoBack"
+            v-if="dockable"
             type="button"
-            class="back"
-            :title="t('object.back')"
-            @click="selectedObject.goBack()"
+            class="chrome-icon-btn"
+            :class="{ pinned: isDocked }"
+            :title="isDocked ? t('dock.undock') : t('dock.dock')"
+            :aria-label="isDocked ? t('dock.undock') : t('dock.dock')"
+            @click="toggleObjectDock"
           >
-            ←
+            <!-- VS-style pushpin (vertical when docked) -->
+            <svg class="chrome-ico pin-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M6.2 1.75h3.6c.35 0 .65.3.65.65v1.7h1.55c.3 0 .55.25.55.55v1.1H3.45v-1.1c0-.3.25-.55.55-.55H5.55v-1.7c0-.35.3-.65.65-.65zM7.35 6.9h1.3V14.1h-1.3V6.9z"
+              />
+            </svg>
           </button>
-          <span class="gotham-label">{{ t('object.panel') }}</span>
+          <button
+            type="button"
+            class="chrome-icon-btn"
+            :title="t('object.close')"
+            :aria-label="t('object.close')"
+            @click="emit('close')"
+          >
+            <svg class="chrome-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M3.2 3.2c.3-.3.8-.3 1.1 0L8 6.9l3.7-3.7c.3-.3.8-.3 1.1 0 .3.3.3.8 0 1.1L9.1 8l3.7 3.7c.3.3.3.8 0 1.1-.3.3-.8.3-1.1 0L8 9.1l-3.7 3.7c-.3.3-.8.3-1.1 0-.3-.3-.3-.8 0-1.1L6.9 8 3.2 4.3c-.3-.3-.3-.8 0-1.1z"
+              />
+            </svg>
+          </button>
         </div>
-        <strong class="name">{{ title }}</strong>
-      </div>
-      <button type="button" class="close" :title="t('object.close')" @click="emit('close')">✕</button>
-    </header>
+      </header>
 
     <div v-if="loading" class="op-body muted">{{ t('object.loading') }}</div>
     <div v-else-if="error" class="op-body muted">{{ error }}</div>
@@ -384,8 +439,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useRightDockStore } from '@/stores/rightDock';
 import {
   findObjectDuplicates,
   getObject,
@@ -417,13 +473,18 @@ import {
   filterDismissedDuplicates,
 } from '@/utils/duplicateDismissals';
 
-const props = defineProps<{
-  open: boolean;
-  objectId?: string | null;
-  aliasScheme?: string | null;
-  aliasValue?: string | null;
-  fallbackTitle?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    objectId?: string | null;
+    aliasScheme?: string | null;
+    aliasValue?: string | null;
+    fallbackTitle?: string;
+    /** Join the shared right dock (globe). */
+    dockable?: boolean;
+  }>(),
+  { dockable: false }
+);
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -434,11 +495,161 @@ const { t, locale } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const selectedObject = useSelectedObjectStore();
+const rightDock = useRightDockStore();
 const investigation = useInvestigationStore();
 const geo = useGeoAnalysisStore();
 const areas = useAreasStore();
 const auth = useAuthStore();
 const ai = useAiStore();
+
+const isDocked = computed(
+  () => props.dockable && props.open && rightDock.entries.object.docked
+);
+const isFloating = computed(
+  () => props.dockable && props.open && !rightDock.entries.object.docked
+);
+const inGroup = computed(() => rightDock.inFloatGroup('object'));
+const isGroupActive = computed(() => rightDock.isFloatGroupActive('object'));
+const isSoloFloating = computed(() => isFloating.value && !inGroup.value);
+const isMergeHint = computed(() => rightDock.mergeHintId === 'object');
+const isActiveTab = computed(() => rightDock.activeId === 'object');
+
+const objectPanelRef = ref<HTMLElement | null>(null);
+const objDragging = ref(false);
+const OBJ_FLOAT_W = 400;
+const OBJ_FLOAT_H = 640;
+const OBJ_UNDOCK_THRESHOLD = 20;
+const OBJ_DOCK_SNAP = 56;
+const OBJ_CHROME_H = 36;
+const OBJ_TAB_H = 28;
+let objDragOrigin = { mouseX: 0, mouseY: 0, x: 0, y: 0 };
+
+const objectFloatStyle = computed(() => {
+  if (inGroup.value && rightDock.floatGroup) {
+    const g = rightDock.floatGroup;
+    return {
+      left: `${g.x}px`,
+      top: `${g.y + OBJ_CHROME_H}px`,
+      right: 'auto',
+      width: `${g.w}px`,
+      height: `${g.h - OBJ_CHROME_H - OBJ_TAB_H}px`,
+      bottom: 'auto',
+    };
+  }
+  if (!isSoloFloating.value) return undefined;
+  const r = rightDock.floatRect.object;
+  return {
+    left: `${r.x}px`,
+    top: `${r.y}px`,
+    right: 'auto',
+    width: `${r.w || OBJ_FLOAT_W}px`,
+    height: `${r.h || OBJ_FLOAT_H}px`,
+  };
+});
+
+function toggleObjectDock() {
+  if (inGroup.value) {
+    rightDock.dockFloatGroup();
+    return;
+  }
+  if (isDocked.value) {
+    const stage = objectPanelRef.value?.closest('.globe-stage') as HTMLElement | null;
+    const w = stage?.clientWidth ?? window.innerWidth;
+    rightDock.setFloatRect('object', {
+      x: Math.max(8, w - OBJ_FLOAT_W - 48),
+      y: 72,
+      w: OBJ_FLOAT_W,
+      h: OBJ_FLOAT_H,
+    });
+  }
+  rightDock.toggleDock('object');
+}
+
+function onObjectGripDown(e: MouseEvent) {
+  if (e.button !== 0 || !props.dockable || inGroup.value) return;
+  objDragging.value = true;
+  const r = rightDock.floatRect.object;
+  objDragOrigin = {
+    mouseX: e.clientX,
+    mouseY: e.clientY,
+    x: r.x,
+    y: r.y,
+  };
+  window.addEventListener('mousemove', onObjectDragMove);
+  window.addEventListener('mouseup', onObjectDragEnd);
+}
+
+function onObjectDragMove(e: MouseEvent) {
+  if (!objDragging.value) return;
+  const stage = objectPanelRef.value?.closest('.globe-stage') as HTMLElement | null;
+  const parentW = stage?.clientWidth ?? window.innerWidth;
+  const parentH = stage?.clientHeight ?? window.innerHeight;
+  const rect = stage?.getBoundingClientRect();
+  const fw = rightDock.floatRect.object.w || OBJ_FLOAT_W;
+  const fh = rightDock.floatRect.object.h || OBJ_FLOAT_H;
+
+  if (isDocked.value) {
+    const dx = e.clientX - objDragOrigin.mouseX;
+    const dy = e.clientY - objDragOrigin.mouseY;
+    if (Math.hypot(dx, dy) < OBJ_UNDOCK_THRESHOLD) return;
+    const localX = rect ? e.clientX - rect.left : e.clientX;
+    const localY = rect ? e.clientY - rect.top : e.clientY;
+    const nextX = Math.min(
+      Math.max(0, localX - fw * 0.45),
+      Math.max(0, parentW - fw)
+    );
+    const nextY = Math.min(Math.max(0, localY - 16), Math.max(0, parentH - 120));
+    rightDock.setFloatRect('object', { x: nextX, y: nextY, w: fw, h: fh });
+    rightDock.undock('object');
+    objDragOrigin = {
+      mouseX: e.clientX,
+      mouseY: e.clientY,
+      x: nextX,
+      y: nextY,
+    };
+    return;
+  }
+
+  let nextX = objDragOrigin.x + (e.clientX - objDragOrigin.mouseX);
+  let nextY = objDragOrigin.y + (e.clientY - objDragOrigin.mouseY);
+  nextX = Math.min(Math.max(0, nextX), Math.max(0, parentW - fw));
+  nextY = Math.min(Math.max(0, nextY), Math.max(0, parentH - 80));
+  rightDock.setFloatRect('object', { x: nextX, y: nextY, w: fw, h: fh });
+  rightDock.findMergeTarget('object', { x: nextX, y: nextY, w: fw, h: fh });
+}
+
+function onObjectDragEnd() {
+  if (!objDragging.value) {
+    window.removeEventListener('mousemove', onObjectDragMove);
+    window.removeEventListener('mouseup', onObjectDragEnd);
+    return;
+  }
+  objDragging.value = false;
+  window.removeEventListener('mousemove', onObjectDragMove);
+  window.removeEventListener('mouseup', onObjectDragEnd);
+  if (isDocked.value || !props.dockable) {
+    rightDock.clearMergeHint();
+    return;
+  }
+  const r = rightDock.floatRect.object;
+  const target = rightDock.findMergeTarget('object', r);
+  if (target) {
+    rightDock.mergeFloatWindows('object', target);
+    rightDock.clearMergeHint();
+    return;
+  }
+  rightDock.clearMergeHint();
+  const stage = objectPanelRef.value?.closest('.globe-stage') as HTMLElement | null;
+  const parentW = stage?.clientWidth ?? window.innerWidth;
+  const distToRight = parentW - (r.x + (r.w || OBJ_FLOAT_W));
+  if (distToRight <= OBJ_DOCK_SNAP) {
+    rightDock.dock('object');
+  }
+}
+
+onUnmounted(() => {
+  onObjectDragEnd();
+});
 
 const loading = ref(false);
 const error = ref('');
@@ -579,6 +790,59 @@ const pinNoteDirty = computed(() => pinNoteDraft.value !== pinnedServerNote.valu
 
 const title = computed(
   () => detail.value?.object.name || props.fallbackTitle || t('object.untitled')
+);
+
+watch(
+  () => [props.open, props.dockable] as const,
+  ([open, dockable], prev) => {
+    if (!dockable) {
+      if (rightDock.entries.object.open) rightDock.setOpen('object', false);
+      return;
+    }
+    const wasOpen = Boolean(prev?.[0]);
+    if (open) {
+      const label = title.value || t('object.panel');
+      if (!wasOpen || !rightDock.entries.object.open) {
+        rightDock.openDocked('object', label);
+      } else {
+        rightDock.setOpen('object', true, label);
+      }
+    } else if (wasOpen || rightDock.entries.object.open) {
+      rightDock.setOpen('object', false);
+    }
+  },
+  { immediate: true }
+);
+
+watch(
+  () => title.value,
+  (panelTitle) => {
+    if (props.dockable && props.open) {
+      rightDock.setTitle('object', panelTitle || t('object.panel'));
+    }
+  }
+);
+
+watch(
+  () => props.objectId || `${props.aliasScheme}:${props.aliasValue}`,
+  () => {
+    if (props.dockable && props.open && rightDock.entries.object.docked) {
+      rightDock.setActive('object');
+    }
+  }
+);
+
+/** Re-focus object tab when user clicks「打开对象」again (same id, dock was on intel). */
+watch(
+  () => selectedObject.openNonce,
+  () => {
+    if (!props.dockable || !props.open) return;
+    if (rightDock.entries.object.docked) {
+      rightDock.setActive('object');
+    } else if (rightDock.inFloatGroup('object')) {
+      rightDock.setFloatGroupActive('object');
+    }
+  }
 );
 
 watch(
@@ -1141,28 +1405,137 @@ watch(
   overflow: hidden;
 }
 
+.object-panel--docked {
+  top: 0;
+  right: 28px; /* leave room for vertical tab strip */
+  bottom: 0;
+  left: auto;
+  width: 500px;
+  max-width: 500px;
+  z-index: 29;
+  border: none;
+  border-left: 1px solid rgba(0, 255, 157, 0.28);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.object-panel--float {
+  bottom: auto;
+  z-index: 32;
+}
+
+.object-panel--grouped {
+  bottom: auto;
+  z-index: 34;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.object-panel--merge-hint {
+  outline: 2px solid rgba(0, 255, 157, 0.75);
+  outline-offset: -2px;
+}
+
+.object-panel--hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .op-head {
+  flex-shrink: 0;
+  height: 36px;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 0.85rem;
-  background: #0c0e12;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.85rem;
+  background: #0a0c10;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.op-title {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+.op-chrome-title {
+  flex-shrink: 1;
   min-width: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #8b9099;
 }
 
-.op-title-row {
+.op-head-actions {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  min-width: 0;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.vs-grip {
+  flex: 1;
+  align-self: center;
+  min-width: 56px;
+  height: 50%;
+  margin: 0 0.25rem;
+  cursor: grab;
+  border-radius: 2px;
+  opacity: 0.55;
+  background-image: radial-gradient(
+    circle at center,
+    rgba(200, 205, 215, 0.85) 1.05px,
+    transparent 1.2px
+  );
+  background-size: 5px 5px;
+  background-position: center;
+}
+
+.vs-grip:hover {
+  opacity: 0.9;
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.object-panel.is-dragging .vs-grip {
+  cursor: grabbing;
+  opacity: 1;
+}
+
+.chrome-icon-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #c8c8c8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.chrome-icon-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Undocked / floating: tip the pin like VS auto-hide */
+.chrome-icon-btn:not(.pinned) .pin-ico {
+  transform: rotate(45deg);
+}
+
+.chrome-ico {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.pin-ico {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.12s ease;
 }
 
 .back {
@@ -1182,27 +1555,6 @@ watch(
 .back:hover {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.35);
-}
-
-.name {
-  font-size: 14px;
-  color: #e8e8e8;
-  letter-spacing: 0.02em;
-  word-break: break-word;
-}
-
-.close {
-  width: 22px;
-  height: 22px;
-  border: none;
-  background: transparent;
-  color: #7a8088;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.close:hover {
-  color: #e8e8e8;
 }
 
 .op-body {

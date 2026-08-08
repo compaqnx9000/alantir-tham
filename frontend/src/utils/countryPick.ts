@@ -43,7 +43,7 @@ function pointInPolygon(lon: number, lat: number, rings: number[][][]): boolean 
   return true;
 }
 
-function bboxOfCoords(coords: number[][][] | number[][][][]): [number, number, number, number] {
+export function bboxOfCoords(coords: number[][][] | number[][][][]): [number, number, number, number] {
   let minLon = Infinity;
   let minLat = Infinity;
   let maxLon = -Infinity;
@@ -97,4 +97,13 @@ export function findCountryAt(lon: number, lat: number, features: CountryFeature
     }
   }
   return null;
+}
+
+/** Bounding box of a country feature: [minLon, minLat, maxLon, maxLat]. */
+export function countryBbox(feature: CountryFeature): [number, number, number, number] | null {
+  const g = feature?.geometry;
+  if (!g?.coordinates) return null;
+  const box = bboxOfCoords(g.coordinates);
+  if (![box[0], box[1], box[2], box[3]].every(Number.isFinite)) return null;
+  return box;
 }

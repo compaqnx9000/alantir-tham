@@ -37,8 +37,9 @@ onMounted(() => {
     mapMode2D: C.MapMode2D.INFINITE_SCROLL,
     baseLayerPicker: false,
     geocoder: false,
-    homeButton: true,
-    sceneModePicker: true,
+    // Home / scene mode live in GlobeView left chip bar.
+    homeButton: false,
+    sceneModePicker: false,
     navigationHelpButton: false,
     animation: false,
     timeline: false,
@@ -67,17 +68,14 @@ onMounted(() => {
   }
 
   // Default home: China facing camera, full Earth in frame (~20,000 km)
-  const chinaHome = C.Cartesian3.fromDegrees(105, 35, 2.0e7);
-  viewer.camera.setView({ destination: chinaHome });
-  if (viewer.homeButton?.viewModel?.command) {
-    viewer.homeButton.viewModel.command.beforeExecute.addEventListener((e: { cancel: boolean }) => {
-      e.cancel = true;
-      viewer.camera.flyTo({ destination: chinaHome, duration: 1.2 });
-    });
-  }
+  viewer.camera.setView({ destination: chinaHomeDestination(C) });
 
   emit('ready', viewer);
 });
+
+function chinaHomeDestination(C: any) {
+  return C.Cartesian3.fromDegrees(105, 35, 2.0e7);
+}
 
 onUnmounted(() => {
   if (viewer && !viewer.isDestroyed?.()) {
@@ -94,7 +92,22 @@ function getViewer() {
   return viewer;
 }
 
-defineExpose({ getViewer });
+function flyHome() {
+  if (!viewer || viewer.isDestroyed?.()) return;
+  const C = Cesium as any;
+  viewer.camera.flyTo({ destination: chinaHomeDestination(C), duration: 1.2 });
+}
+
+function cycleSceneMode() {
+  if (!viewer || viewer.isDestroyed?.()) return;
+  const C = Cesium as any;
+  const mode = viewer.scene.mode;
+  if (mode === C.SceneMode.SCENE3D) viewer.scene.morphToColumbusView(0.7);
+  else if (mode === C.SceneMode.COLUMBUS_VIEW) viewer.scene.morphTo2D(0.7);
+  else viewer.scene.morphTo3D(0.7);
+}
+
+defineExpose({ getViewer, flyHome, cycleSceneMode });
 </script>
 
 <style scoped>

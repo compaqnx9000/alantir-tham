@@ -635,12 +635,8 @@ function onLeftClick(click: any) {
     const entry = byMmsi.get(String(id.mmsi));
     if (entry) {
       selected.value = { ...entry.meta };
-      // W5: globe click → object page (popup remains for glance).
-      selectedObject.openByAlias('mmsi', entry.meta.mmsi, {
-        title: entry.meta.name || entry.meta.mmsi,
-        lat: entry.meta.lat,
-        lng: entry.meta.lng,
-      });
+      // If object panel already open, switch to this target without requiring「打开对象」.
+      if (selectedObject.open) openObjectFromPopup();
       return;
     }
   }
