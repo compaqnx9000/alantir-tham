@@ -35,12 +35,17 @@ async function fetchJson(url: string): Promise<unknown> {
 /**
  * Prefer live Gridline FIRMS; on network/HTTP failure use the bundled
  * `public/data/firms-viirs-snpp-nrt-1d.json` template.
+ * @param days 1–10 NRT window (scrub expands beyond 1d when range is longer).
  */
-export async function fetchFirmsPoints(): Promise<{ list: any[]; fromFallback: boolean }> {
+export async function fetchFirmsPoints(
+  days = 1
+): Promise<{ list: any[]; fromFallback: boolean; days: number }> {
+  const d = Math.min(10, Math.max(1, Math.round(days) || 1));
+  const liveUrl = `/gridline/api/firms?source=VIIRS_SNPP_NRT&days=${d}`;
   try {
-    const raw = await fetchJson(FIRMS_LIVE_URL);
+    const raw = await fetchJson(liveUrl);
     const list = normalizeFirmsList(raw);
-    if (looksLikeFirms(list)) return { list, fromFallback: false };
+    if (looksLikeFirms(list)) return { list, fromFallback: false, days: d };
     throw new Error('FIRMS live response had no usable points');
   } catch (err) {
     console.warn('[FIRMS] live API unavailable, using local template', err);
@@ -49,6 +54,6 @@ export async function fetchFirmsPoints(): Promise<{ list: any[]; fromFallback: b
     if (!looksLikeFirms(list)) {
       throw new Error('FIRMS fallback template missing or invalid');
     }
-    return { list, fromFallback: true };
+    return { list, fromFallback: true, days: d };
   }
 }

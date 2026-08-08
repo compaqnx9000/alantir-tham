@@ -4,7 +4,7 @@ import { requireAuth, requirePermission } from '../../middleware/auth.middleware
 
 const router = Router();
 
-router.post('/register', async (req: Request, res: Response) => {
+router.post('/register', requireAuth, requirePermission('users:manage'), async (req: Request, res: Response) => {
   try {
     const { username, email, password, displayName, roleNames } = req.body;
     if (!username || !password) {

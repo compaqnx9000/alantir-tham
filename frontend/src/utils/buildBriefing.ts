@@ -2,6 +2,16 @@ import type { Investigation, InvestigationObject } from '@/api/investigations';
 import type { Task } from '@/api/tasks';
 import type { Alert } from '@/types/alert';
 
+export interface BriefingNearbyItem {
+  id: string;
+  name: string;
+  type: string;
+  distanceMeters: number;
+  nearPinName: string;
+  lat?: number | null;
+  lng?: number | null;
+}
+
 export interface BriefingLabels {
   product: string;
   heading: string;
@@ -10,7 +20,9 @@ export interface BriefingLabels {
   title: string;
   status: string;
   notes: string;
+  aiSection: string;
   pinsSection: string;
+  nearbySection: string;
   alertsSection: string;
   tasksSection: string;
   none: string;
@@ -24,6 +36,8 @@ export interface BriefingInput {
   objects: InvestigationObject[];
   alerts: Alert[];
   tasks: Task[];
+  nearby?: BriefingNearbyItem[];
+  aiNarrative?: string;
   shareUrl: string;
   operator?: string;
   generatedAt?: Date;
@@ -49,6 +63,12 @@ function fmtTime(iso: string | Date) {
   }
 }
 
+function fmtDist(m: number) {
+  if (!Number.isFinite(m)) return '—';
+  if (m >= 1000) return `${(m / 1000).toFixed(1)} km`;
+  return `${Math.round(m)} m`;
+}
+
 export function buildBriefingMarkdown(input: BriefingInput, labels: BriefingLabels): string {
   const at = input.generatedAt || new Date();
   const inv = input.investigation;
@@ -69,6 +89,12 @@ export function buildBriefingMarkdown(input: BriefingInput, labels: BriefingLabe
   }
   lines.push('');
 
+  if (input.aiNarrative?.trim()) {
+    lines.push(`## ${labels.aiSection}`);
+    lines.push(input.aiNarrative.trim());
+    lines.push('');
+  }
+
   lines.push(`## ${labels.pinsSection} (${input.objects.length})`);
   if (!input.objects.length) {
     lines.push(`- ${labels.none}`);
@@ -79,6 +105,21 @@ export function buildBriefingMarkdown(input: BriefingInput, labels: BriefingLabe
       const note = o.note?.trim() ? ` — ${o.note.trim()}` : '';
       lines.push(
         `- [${input.typeLabel(o.objectType)}] ${o.objectName || o.objectId.slice(0, 8)}${pos}${note}`
+      );
+    }
+  }
+  lines.push('');
+
+  const nearby = input.nearby || [];
+  lines.push(`## ${labels.nearbySection} (${nearby.length})`);
+  if (!nearby.length) {
+    lines.push(`- ${labels.none}`);
+  } else {
+    for (const n of nearby.slice(0, 40)) {
+      const pos =
+        n.lat != null && n.lng != null ? ` @ ${n.lat.toFixed(4)}, ${n.lng.toFixed(4)}` : '';
+      lines.push(
+        `- [${input.typeLabel(n.type)}] ${n.name || n.id.slice(0, 8)}${pos} · ${fmtDist(n.distanceMeters)} ← ${n.nearPinName}`
       );
     }
   }
@@ -171,4 +212,57 @@ export function briefingFilename(title: string, ext: 'md' | 'html') {
     .slice(0, 60);
   const day = new Date().toISOString().slice(0, 10);
   return `${slug}_${day}.${ext}`;
+}
+
+/** Compact JSON for LLM (keep tokens low). */
+export function buildInvestigationAiContext(input: {
+  investigation: Investigation;
+  objects: InvestigationObject[];
+  nearby: BriefingNearbyItem[];
+  alerts: Alert[];
+  tasks: Task[];
+}) {
+  const openAlerts = input.alerts
+    .filter((a) => a.status === 'new' || a.status === 'ack')
+    .slice(0, 20)
+    .map((a) => ({
+      severity: a.severity,
+      status: a.status,
+      rule: a.rule_name,
+      description: (a.description || '').slice(0, 160),
+      createdAt: a.created_at,
+    }));
+  const openTasks = input.tasks
+    .filter((t) => t.status === 'open' || t.status === 'in_progress')
+    .slice(0, 20)
+    .map((t) => ({
+      status: t.status,
+      title: t.title,
+      dueAt: t.dueAt || null,
+    }));
+  return {
+    case: {
+      id: input.investigation.id,
+      title: input.investigation.title,
+      status: input.investigation.status,
+      notes: (input.investigation.notes || '').slice(0, 500),
+    },
+    pins: input.objects.slice(0, 24).map((o) => ({
+      id: o.objectId,
+      name: o.objectName,
+      type: o.objectType,
+      lat: o.lat,
+      lng: o.lng,
+      note: (o.note || '').slice(0, 120),
+    })),
+    nearby: input.nearby.slice(0, 24).map((n) => ({
+      id: n.id,
+      name: n.name,
+      type: n.type,
+      distanceMeters: Math.round(n.distanceMeters),
+      nearPin: n.nearPinName,
+    })),
+    alerts: openAlerts,
+    tasks: openTasks,
+  };
 }

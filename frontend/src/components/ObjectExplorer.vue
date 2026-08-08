@@ -109,28 +109,135 @@
     </div>
 
     <footer class="ex-foot">
-      <div class="foot-actions">
-        <button type="button" class="ghost" :disabled="loading" @click="reload">
-          {{ t('explorer.refresh') }}
-        </button>
-        <button
-          v-if="selectionMode"
-          type="button"
-          class="ghost accent"
-          :disabled="!selectionSet.count || pinBusy"
-          @click="pinAll"
-        >
-          {{ pinBusy ? t('selection.pinning') : t('selection.pinAll') }}
-        </button>
+      <div class="foot-col">
+        <div class="foot-actions">
+          <button type="button" class="ghost" :disabled="loading" @click="reload">
+            {{ t('explorer.refresh') }}
+          </button>
+          <template v-if="selectionMode">
+            <button
+              type="button"
+              class="ghost accent"
+              :disabled="!selectionSet.count || pinBusy"
+              :title="t('explorer.pinAllHint')"
+              @click="pinAll"
+            >
+              {{ pinBusy ? t('selection.pinning') : t('selection.pinAll') }}
+            </button>
+            <button
+              type="button"
+              class="ghost link"
+              :disabled="!selectionSet.count || linkBusy"
+              :title="t('explorer.linkMenuHint')"
+              @click="linkMenuOpen = !linkMenuOpen"
+            >
+              {{ linkBusy ? t('explorer.linking') : t('explorer.linkBatch') }}
+            </button>
+            <button
+              type="button"
+              class="ghost warn"
+              :disabled="!selectionSet.count || mergeBusy || selectionSet.count < 2"
+              :title="t('explorer.dupScanHint')"
+              @click="scanDuplicates"
+            >
+              {{ mergeBusy ? t('explorer.dupScanning') : t('explorer.dupScan') }}
+            </button>
+          </template>
+        </div>
+        <div v-if="selectionMode && linkMenuOpen" class="link-menu">
+          <button type="button" class="link-opt" :disabled="linkBusy" @click="seedLinks">
+            {{ t('explorer.linkSeed') }}
+          </button>
+          <button
+            type="button"
+            class="link-opt"
+            :disabled="linkBusy || selectionSet.count < 2"
+            @click="linkRelated"
+          >
+            {{ t('explorer.linkRelated') }}
+          </button>
+          <button
+            type="button"
+            class="link-opt"
+            :disabled="linkBusy || selectionSet.count < 2"
+            @click="linkNear"
+          >
+            {{ t('explorer.linkNear') }}
+          </button>
+        </div>
+        <div v-if="dupPanelOpen" class="dup-panel">
+          <div class="dup-head">
+            <span>{{
+              dupPairs.length
+                ? t('explorer.dupFound').replace('{n}', String(dupPairs.length))
+                : t('explorer.dupNone')
+            }}</span>
+            <button type="button" class="linkish" @click="closeDupPanel">{{ t('explorer.dupDismiss') }}</button>
+          </div>
+          <div class="dup-winner">
+            <label class="dup-label">{{ t('explorer.dupWinner') }}</label>
+            <select v-model="mergeWinnerId" class="dup-select">
+              <option v-for="row in selectionSet.items" :key="row.id" :value="row.id">
+                {{ typeLabel(row.type) }} · {{ row.name || row.id.slice(0, 8) }}
+              </option>
+            </select>
+          </div>
+          <ul v-if="dupPairs.length" class="dup-list">
+            <li v-for="p in dupPairs" :key="p.key">
+              <button type="button" class="dup-pair" @click="pick(p.a)">
+                <span class="dname">{{ p.a.name || p.a.id.slice(0, 8) }}</span>
+                <span class="dmeta gotham-mono">≈ {{ p.score.toFixed(2) }} · {{ reasonLabel(p.reason) }}</span>
+                <span class="dname">{{ p.b.name || p.b.id.slice(0, 8) }}</span>
+              </button>
+              <div class="dup-acts">
+                <button type="button" class="mini" :disabled="mergeBusy" @click="sameAsPair(p)">
+                  {{ t('explorer.dupSameAs') }}
+                </button>
+                <button type="button" class="mini danger" :disabled="mergeBusy" @click="askMergePair(p)">
+                  {{ t('explorer.dupMerge') }}
+                </button>
+              </div>
+            </li>
+          </ul>
+          <button
+            type="button"
+            class="ghost warn wide"
+            :disabled="mergeBusy || !mergeWinnerId || sameTypePeers.length < 1"
+            :title="t('explorer.mergeSameTypeHint')"
+            @click="askMergeSameType"
+          >
+            {{ t('explorer.mergeSameType').replace('{n}', String(sameTypePeers.length)) }}
+          </button>
+        </div>
+        <p v-if="actionMsg" class="action-msg" :class="{ err: actionErr }">{{ actionMsg }}</p>
       </div>
       <span class="count gotham-mono">{{ rows.length }}{{ selectionMode ? ` / ${selectionSet.count}` : '' }}</span>
     </footer>
+
+    <ConfirmDialog
+      :open="mergeConfirmOpen"
+      :title="t('object.mergeTitle')"
+      :message="mergeConfirmMsg"
+      :confirm-label="t('object.mergeConfirm')"
+      :cancel-label="t('object.mergeCancel')"
+      @confirm="confirmMerge"
+      @cancel="cancelMerge"
+    />
   </aside>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { searchObjects, type OntologyObject } from '@/api/objects';
+import {
+  findObjectDuplicates,
+  linkObjectsAmong,
+  linkSameAs,
+  mergeObjects,
+  searchObjects,
+  seedObjectLinksBatch,
+  type OntologyObject,
+} from '@/api/objects';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useSelectionSetStore } from '@/stores/selectionSet';
 import { useAreasStore } from '@/stores/areas';
@@ -159,6 +266,17 @@ function statusLabel(status: string) {
   const key = `explorer.status.${status.toLowerCase()}`;
   const labeled = t(key, '');
   return labeled || status.toUpperCase();
+}
+
+function reasonLabel(reason: string) {
+  void locale.value;
+  const map: Record<string, string> = {
+    same_name: t('object.dupReasonSameName'),
+    similar_name: t('object.dupReasonSimilarName'),
+    near_location: t('object.dupReasonNear'),
+    same_identity: t('object.dupReasonSameIdentity'),
+  };
+  return map[reason] || reason;
 }
 
 /** Severity/status key used for the second histogram. */
@@ -246,9 +364,29 @@ const facetStatuses = ref<{ status: string; count: number }[]>([]);
 const loading = ref(false);
 const error = ref('');
 const pinBusy = ref(false);
+const linkBusy = ref(false);
+const mergeBusy = ref(false);
+const linkMenuOpen = ref(false);
+const actionMsg = ref('');
+const actionErr = ref(false);
 const localBBox = ref<{ west: number; south: number; east: number; north: number } | null>(null);
 let seq = 0;
 let debounceTimer: number | undefined;
+let actionTimer: number | undefined;
+
+interface DupPair {
+  key: string;
+  a: OntologyObject;
+  b: OntologyObject;
+  score: number;
+  reason: string;
+}
+
+const dupPairs = ref<DupPair[]>([]);
+const dupPanelOpen = ref(false);
+const mergeWinnerId = ref('');
+const mergeConfirmOpen = ref(false);
+const mergePending = ref<{ winnerId: string; loserIds: string[]; label: string } | null>(null);
 
 const selectionMode = computed(() => selectionSet.items.length > 0);
 const bboxActive = computed(() => Boolean(localBBox.value || selectionSet.bbox));
@@ -259,6 +397,36 @@ const maxTypeFacet = computed(() =>
 const maxStatusFacet = computed(() =>
   facetStatuses.value.reduce((m, f) => Math.max(m, f.count), 0) || 1
 );
+
+const winnerRow = computed(
+  () => selectionSet.items.find((r) => r.id === mergeWinnerId.value) || selectionSet.items[0] || null
+);
+
+const sameTypePeers = computed(() => {
+  const w = winnerRow.value;
+  if (!w) return [] as OntologyObject[];
+  return selectionSet.items.filter((r) => r.id !== w.id && r.type === w.type);
+});
+
+const mergeConfirmMsg = computed(() => {
+  void locale.value;
+  const pending = mergePending.value;
+  if (!pending) return '';
+  return t('explorer.mergeConfirmMsg')
+    .replace('{winner}', pending.label)
+    .replace('{n}', String(pending.loserIds.length));
+});
+
+function flash(msg: string, err = false) {
+  actionMsg.value = msg;
+  actionErr.value = err;
+  if (actionTimer != null) window.clearTimeout(actionTimer);
+  actionTimer = window.setTimeout(() => {
+    actionMsg.value = '';
+    actionErr.value = false;
+    actionTimer = undefined;
+  }, 4200);
+}
 
 function barWidth(count: number, max: number) {
   return `${Math.max(6, Math.round((count / max) * 100))}%`;
@@ -301,9 +469,17 @@ function clearSelection() {
   typeFilter.value = '';
   statusFilter.value = '';
   selectionSet.clear();
+  dupPairs.value = [];
+  dupPanelOpen.value = false;
+  linkMenuOpen.value = false;
   // Selection often mirrors geo proximity results — clear globe markers + ring too.
   geo.clearAll();
   void reload();
+}
+
+function closeDupPanel() {
+  dupPairs.value = [];
+  dupPanelOpen.value = false;
 }
 
 async function reload() {
@@ -318,6 +494,9 @@ async function reload() {
       facetTypes.value = facets.types;
       facetStatuses.value = facets.statuses;
       rows.value = filterLocal(all);
+      if (!mergeWinnerId.value || !selectionSet.ids.has(mergeWinnerId.value)) {
+        mergeWinnerId.value = all[0]?.id || '';
+      }
       return;
     }
 
@@ -375,12 +554,188 @@ async function pinAll() {
   pinBusy.value = true;
   try {
     await investigation.ensureActive();
+    let n = 0;
     for (const row of selectionSet.items) {
-      await investigation.pin(row.id, noteFromSelectionRow(row));
+      const ok = await investigation.pin(row.id, noteFromSelectionRow(row));
+      if (ok) n += 1;
     }
     investigation.open = true;
+    flash(t('explorer.pinOk').replace('{n}', String(n)));
+  } catch (e: any) {
+    flash(e?.message || t('explorer.pinFail'), true);
   } finally {
     pinBusy.value = false;
+  }
+}
+
+async function seedLinks() {
+  if (!selectionSet.items.length || linkBusy.value) return;
+  linkBusy.value = true;
+  linkMenuOpen.value = false;
+  try {
+    const ids = selectionSet.items.map((r) => r.id);
+    const res = await seedObjectLinksBatch(ids, 20);
+    const n = res.data?.data?.totalCreated ?? 0;
+    flash(t('explorer.linkSeedOk').replace('{n}', String(n)));
+  } catch (e: any) {
+    flash(e?.response?.data?.message || e?.message || t('explorer.linkFail'), true);
+  } finally {
+    linkBusy.value = false;
+  }
+}
+
+async function linkRelated() {
+  await runBatchLink('related');
+}
+
+async function linkNear() {
+  await runBatchLink('near');
+}
+
+async function runBatchLink(relType: string) {
+  if (selectionSet.count < 2 || linkBusy.value) return;
+  linkBusy.value = true;
+  linkMenuOpen.value = false;
+  try {
+    const ids = selectionSet.items.map((r) => r.id);
+    const res = await linkObjectsAmong(ids, relType);
+    const n = res.data?.data?.created ?? 0;
+    flash(
+      t('explorer.linkOk')
+        .replace('{n}', String(n))
+        .replace('{rel}', t(`object.rel.${relType}`, relType))
+    );
+  } catch (e: any) {
+    flash(e?.response?.data?.message || e?.message || t('explorer.linkFail'), true);
+  } finally {
+    linkBusy.value = false;
+  }
+}
+
+async function scanDuplicates() {
+  if (selectionSet.count < 2 || mergeBusy.value) return;
+  mergeBusy.value = true;
+  linkMenuOpen.value = false;
+  try {
+    const items = selectionSet.items.slice(0, 30);
+    const idSet = new Set(items.map((i) => i.id));
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const found = new Map<string, DupPair>();
+    for (const item of items) {
+      try {
+        const res = await findObjectDuplicates(item.id, 40);
+        for (const d of res.data?.data || []) {
+          if (!idSet.has(d.id) || d.id === item.id) continue;
+          const key = [item.id, d.id].sort().join('|');
+          if (found.has(key)) continue;
+          const peer = byId.get(d.id);
+          if (!peer) continue;
+          found.set(key, {
+            key,
+            a: item,
+            b: peer,
+            score: Number(d.score) || 0,
+            reason: d.reason || 'unknown',
+          });
+        }
+      } catch {
+        // continue other ids
+      }
+    }
+    dupPairs.value = [...found.values()].sort((a, b) => b.score - a.score);
+    if (!mergeWinnerId.value) mergeWinnerId.value = items[0]?.id || '';
+    dupPanelOpen.value = true;
+    if (!dupPairs.value.length) {
+      flash(t('explorer.dupNone'));
+    } else {
+      flash(t('explorer.dupFound').replace('{n}', String(dupPairs.value.length)));
+    }
+  } finally {
+    mergeBusy.value = false;
+  }
+}
+
+async function sameAsPair(p: DupPair) {
+  if (mergeBusy.value) return;
+  mergeBusy.value = true;
+  try {
+    await linkSameAs(p.a.id, p.b.id);
+    dupPairs.value = dupPairs.value.filter((x) => x.key !== p.key);
+    flash(t('object.sameAsOk'));
+  } catch (e: any) {
+    flash(e?.response?.data?.message || e?.message || t('object.sameAsFail'), true);
+  } finally {
+    mergeBusy.value = false;
+  }
+}
+
+function askMergePair(p: DupPair) {
+  const winnerId = mergeWinnerId.value || p.a.id;
+  const loserId = winnerId === p.a.id ? p.b.id : winnerId === p.b.id ? p.a.id : p.b.id;
+  const winner = selectionSet.items.find((r) => r.id === winnerId) || p.a;
+  mergePending.value = {
+    winnerId,
+    loserIds: [loserId],
+    label: winner.name || winner.id.slice(0, 8),
+  };
+  mergeConfirmOpen.value = true;
+}
+
+function askMergeSameType() {
+  const w = winnerRow.value;
+  const peers = sameTypePeers.value;
+  if (!w || !peers.length) return;
+  mergePending.value = {
+    winnerId: w.id,
+    loserIds: peers.map((p) => p.id),
+    label: w.name || w.id.slice(0, 8),
+  };
+  mergeConfirmOpen.value = true;
+}
+
+function cancelMerge() {
+  mergeConfirmOpen.value = false;
+  mergePending.value = null;
+}
+
+async function confirmMerge() {
+  const pending = mergePending.value;
+  mergeConfirmOpen.value = false;
+  mergePending.value = null;
+  if (!pending?.winnerId || !pending.loserIds.length || mergeBusy.value) return;
+  mergeBusy.value = true;
+  let moved = 0;
+  let merged = 0;
+  try {
+    for (const loserId of pending.loserIds) {
+      if (loserId === pending.winnerId) continue;
+      try {
+        const res = await mergeObjects(pending.winnerId, loserId);
+        const m = res.data?.data?.moved;
+        if (m) {
+          moved +=
+            (m.aliases || 0) +
+            (m.observations || 0) +
+            (m.links || 0) +
+            (m.tasks || 0) +
+            (m.pins || 0);
+        }
+        merged += 1;
+        selectionSet.remove(loserId);
+      } catch (e: any) {
+        flash(e?.response?.data?.message || e?.message || t('object.mergeFail'), true);
+      }
+    }
+    dupPairs.value = dupPairs.value.filter(
+      (p) => !pending.loserIds.includes(p.a.id) && !pending.loserIds.includes(p.b.id)
+    );
+    if (merged) {
+      flash(t('explorer.mergeOk').replace('{n}', String(merged)).replace('{m}', String(moved)));
+      selected.openById(pending.winnerId);
+      void reload();
+    }
+  } finally {
+    mergeBusy.value = false;
   }
 }
 
@@ -426,6 +781,9 @@ watch(
     if (selectionSet.bbox) localBBox.value = { ...selectionSet.bbox };
     typeFilter.value = '';
     statusFilter.value = '';
+    dupPairs.value = [];
+    dupPanelOpen.value = false;
+    linkMenuOpen.value = false;
     void reload();
   }
 );
@@ -434,6 +792,11 @@ watch(
   () => selectionSet.items.length,
   () => {
     if (props.open && selectionMode.value) void reload();
+    if (!selectionMode.value) {
+      dupPairs.value = [];
+      dupPanelOpen.value = false;
+      linkMenuOpen.value = false;
+    }
   }
 );
 
@@ -455,7 +818,7 @@ watch(
   left: 136px;
   z-index: 27;
   width: min(320px, calc(100vw - 100px));
-  max-height: min(560px, calc(100vh - 120px));
+  max-height: min(640px, calc(100vh - 100px));
   display: flex;
   flex-direction: column;
   background: #12151a;
@@ -735,7 +1098,7 @@ watch(
 
 .ex-foot {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.45rem 0.75rem;
@@ -743,8 +1106,17 @@ watch(
   background: #0c0e12;
 }
 
+.foot-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
 .foot-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
@@ -762,14 +1134,179 @@ watch(
   border-color: rgba(212, 160, 23, 0.4);
 }
 
+.ghost:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .ghost.accent:hover:not(:disabled) {
   color: #00ff9d;
   border-color: rgba(0, 255, 157, 0.4);
+}
+
+.ghost.link:hover:not(:disabled) {
+  color: #67e8f9;
+  border-color: rgba(103, 232, 249, 0.45);
+}
+
+.ghost.warn:hover:not(:disabled) {
+  color: #e07a5f;
+  border-color: rgba(224, 122, 95, 0.45);
+}
+
+.ghost.wide {
+  width: 100%;
+  text-align: center;
+}
+
+.link-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.link-opt {
+  border: 1px solid rgba(103, 232, 249, 0.25);
+  background: rgba(103, 232, 249, 0.06);
+  color: #9fdce6;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 0.2rem 0.4rem;
+  cursor: pointer;
+}
+
+.link-opt:hover:not(:disabled) {
+  border-color: rgba(103, 232, 249, 0.5);
+  color: #e8f8fb;
+}
+
+.dup-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.4rem 0.35rem;
+  border: 1px solid rgba(224, 122, 95, 0.25);
+  background: rgba(224, 122, 95, 0.05);
+  border-radius: 2px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.dup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #e07a5f;
+}
+
+.dup-winner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.dup-label {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: #8b8790;
+  text-transform: uppercase;
+}
+
+.dup-select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.25rem 0.35rem;
+  background: #161920;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e8e2d2;
+  font-size: 11px;
+}
+
+.dup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.dup-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.dup-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  border: none;
+  background: transparent;
+  color: #e8e2d2;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+
+.dup-pair:hover .dname {
+  color: #d4a017;
+}
+
+.dname {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dmeta {
+  font-size: 9px;
+  color: #6a707a;
+}
+
+.dup-acts {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.mini {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #8b8790;
+  font-size: 10px;
+  padding: 0.15rem 0.35rem;
+  cursor: pointer;
+}
+
+.mini:hover:not(:disabled) {
+  color: #67e8f9;
+  border-color: rgba(103, 232, 249, 0.4);
+}
+
+.mini.danger:hover:not(:disabled) {
+  color: #e07a5f;
+  border-color: rgba(224, 122, 95, 0.45);
+}
+
+.action-msg {
+  margin: 0;
+  font-size: 10px;
+  color: #00ff9d;
+}
+
+.action-msg.err {
+  color: #e07a5f;
 }
 
 .count {
   font-size: 10px;
   color: #6a707a;
   white-space: nowrap;
+  padding-top: 0.2rem;
 }
 </style>

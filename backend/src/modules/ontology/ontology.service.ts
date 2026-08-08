@@ -1161,6 +1161,21 @@ export async function upsertVesselFromAis(
       console.warn('[ontology] located_in link failed', mmsi, err?.message);
     }
 
+    // Geo alert engine (enter/leave/dwell/proximity) — best-effort, throttled inside.
+    try {
+      const { evaluateObjectGeo } = await import('../alerts/alert-engine.service');
+      await evaluateObjectGeo({
+        objectId,
+        name,
+        type: 'vessel',
+        lon: input.lng,
+        lat: input.lat,
+        timestamp: observedAt.toISOString(),
+      });
+    } catch (err: any) {
+      console.warn('[ontology] geo alert eval failed', mmsi, err?.message);
+    }
+
     return objectId;
   } catch (err) {
     await client.query('ROLLBACK');
@@ -1685,6 +1700,7 @@ export interface SnapshotPosition {
   type: string;
   name: string;
   mmsi: string | null;
+  icao24: string | null;
   lat: number;
   lng: number;
   observedAt: string;
@@ -1697,6 +1713,15 @@ export interface SnapshotPosition {
   imo: string;
   destination: string;
   draught: number | null;
+  /** Aircraft kinematics (from observation payload / object props). */
+  baroAltitudeM: number | null;
+  geoAltitudeM: number | null;
+  onGround: boolean;
+  velocityMs: number | null;
+  trueTrack: number | null;
+  verticalRateMs: number | null;
+  squawk: string;
+  originCountry: string;
   props: Record<string, any>;
 }
 
@@ -1728,15 +1753,18 @@ export async function listPositionsAsOf(opts: {
         o.type,
         o.name,
         o.props,
-        oa.value AS mmsi,
+        oa_mmsi.value AS mmsi,
+        oa_icao.value AS icao24,
         ST_Y(obs.geom::geometry) AS lat,
         ST_X(obs.geom::geometry) AS lng,
         obs.observed_at,
         obs.payload
      FROM observations obs
      JOIN objects o ON o.id = obs.object_id
-     LEFT JOIN object_aliases oa
-       ON oa.object_id = o.id AND oa.scheme = 'mmsi'
+     LEFT JOIN object_aliases oa_mmsi
+       ON oa_mmsi.object_id = o.id AND oa_mmsi.scheme = 'mmsi'
+     LEFT JOIN object_aliases oa_icao
+       ON oa_icao.object_id = o.id AND oa_icao.scheme = 'icao24'
      WHERE obs.geom IS NOT NULL
        AND obs.observed_at <= $1::timestamptz
        AND o.status NOT IN ('archived', 'merged')
@@ -1756,11 +1784,22 @@ export async function listPositionsAsOf(opts: {
       const mmsi =
         (row.mmsi && String(row.mmsi)) ||
         (props.mmsi != null ? String(props.mmsi) : null);
+      const icao24Raw =
+        (row.icao24 && String(row.icao24)) ||
+        (payload.icao24 != null ? String(payload.icao24) : null) ||
+        (props.icao24 != null ? String(props.icao24) : null);
+      const icao24 = icao24Raw ? icao24Raw.trim().toLowerCase() : null;
+      const numOrNull = (v: unknown) => {
+        if (v == null || v === '') return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
       return {
         objectId: row.object_id as string,
         type: row.type as string,
         name: (row.name as string) || '',
         mmsi,
+        icao24,
         lat,
         lng,
         observedAt: row.observed_at as string,
@@ -1773,6 +1812,14 @@ export async function listPositionsAsOf(opts: {
         imo: String(payload.imo ?? props.imo ?? ''),
         destination: String(payload.destination ?? props.destination ?? ''),
         draught: payload.draught ?? props.draught ?? null,
+        baroAltitudeM: numOrNull(payload.baroAltitudeM ?? props.baroAltitudeM),
+        geoAltitudeM: numOrNull(payload.geoAltitudeM ?? props.geoAltitudeM),
+        onGround: Boolean(payload.onGround ?? props.onGround),
+        velocityMs: numOrNull(payload.velocityMs ?? props.velocityMs),
+        trueTrack: numOrNull(payload.trueTrack ?? props.trueTrack ?? payload.heading ?? props.heading),
+        verticalRateMs: numOrNull(payload.verticalRateMs ?? props.verticalRateMs),
+        squawk: String(payload.squawk ?? props.squawk ?? ''),
+        originCountry: String(payload.originCountry ?? props.originCountry ?? ''),
         props,
       } as SnapshotPosition;
     })
@@ -2061,6 +2108,89 @@ export async function findDuplicateCandidates(
   return [...byId.values()]
     .sort((a, b) => b.score - a.score)
     .slice(0, lim);
+}
+
+/** Manual / selection-batch link types (undirected → canonical min→max). */
+export const MANUAL_LINK_TYPES = new Set(['related', 'near', 'associated']);
+
+/**
+ * Create one object_link. Undirected types use min(id)→max(id).
+ */
+export async function createObjectLink(
+  srcId: string,
+  dstId: string,
+  relType: string,
+  opts: { confidence?: number; props?: Record<string, any> } = {}
+): Promise<{ srcId: string; dstId: string; relType: string; created: boolean }> {
+  const rt = String(relType || '').trim().toLowerCase();
+  if (!MANUAL_LINK_TYPES.has(rt) && rt !== 'same_as') {
+    throw new Error(`Unsupported relType: ${relType}`);
+  }
+  if (!srcId || !dstId) throw new Error('srcId and dstId required');
+  if (srcId === dstId) throw new Error('Cannot link object to itself');
+
+  const a = await getObjectById(srcId);
+  const b = await getObjectById(dstId);
+  if (!a || !b) throw new Error('Object not found');
+  if (a.status === 'merged' || a.status === 'archived' || b.status === 'merged' || b.status === 'archived') {
+    throw new Error('Cannot link merged or archived objects');
+  }
+
+  const undirected = rt === 'same_as' || MANUAL_LINK_TYPES.has(rt);
+  const [from, to] = undirected && srcId > dstId ? [dstId, srcId] : [srcId, dstId];
+  const created = await upsertObjectLink(from, to, rt, {
+    confidence: opts.confidence ?? 0.85,
+    props: { source: 'manual', ...(opts.props || {}) },
+  });
+  return { srcId: from, dstId: to, relType: rt, created };
+}
+
+/**
+ * Pairwise links among a selection (complete undirected graph, capped).
+ * Used by Object Explorer batch "建链接".
+ */
+export async function linkObjectsAmong(
+  ids: string[],
+  relType = 'related'
+): Promise<{ created: number; attempted: number; relType: string; skipped: number }> {
+  const rt = String(relType || 'related').trim().toLowerCase();
+  if (!MANUAL_LINK_TYPES.has(rt)) {
+    throw new Error(`Unsupported relType for batch: ${relType}`);
+  }
+  const unique = [...new Set((ids || []).map((x) => String(x || '').trim()).filter(Boolean))].slice(
+    0,
+    25
+  );
+  if (unique.length < 2) {
+    return { created: 0, attempted: 0, relType: rt, skipped: 0 };
+  }
+
+  const rows = await pool.query(
+    `SELECT id, status FROM objects WHERE id = ANY($1::uuid[])`,
+    [unique]
+  );
+  const ok = new Set(
+    rows.rows
+      .filter((r: any) => r.status !== 'merged' && r.status !== 'archived')
+      .map((r: any) => String(r.id))
+  );
+  const live = unique.filter((id) => ok.has(id));
+  const skipped = unique.length - live.length;
+
+  let created = 0;
+  let attempted = 0;
+  for (let i = 0; i < live.length; i++) {
+    for (let j = i + 1; j < live.length; j++) {
+      attempted += 1;
+      const [from, to] = live[i] < live[j] ? [live[i], live[j]] : [live[j], live[i]];
+      const okLink = await upsertObjectLink(from, to, rt, {
+        confidence: 0.85,
+        props: { source: 'selection_batch' },
+      });
+      if (okLink) created += 1;
+    }
+  }
+  return { created, attempted, relType: rt, skipped };
 }
 
 /**

@@ -3,9 +3,7 @@
     <main class="globe-stage">
       <CesiumGlobe ref="cesiumGlobeRef" @ready="onViewerReady" />
       <BasemapController v-if="viewer" :viewer="viewer" />
-      <SensorLayer v-if="viewer" :viewer="viewer" />
       <AreaLayer v-if="viewer" :viewer="viewer" />
-      <TrackLayer v-if="viewer" :viewer="viewer" />
       <SatelliteLayer v-if="viewer" :viewer="viewer" />
       <MilitaryBasesLayer v-if="viewer" :viewer="viewer" />
       <EarthquakesLayer v-if="viewer" :viewer="viewer" />
@@ -38,6 +36,7 @@
       <ObjectTrackLayer v-if="viewer" :viewer="viewer" />
       <BufferRingLayer v-if="viewer" :viewer="viewer" />
       <GeoResultsLayer v-if="viewer" :viewer="viewer" />
+      <LinkAnalysisLayer v-if="viewer" :viewer="viewer" />
       <CountryPickLayer
         v-if="viewer"
         ref="countryPickRef"
@@ -306,6 +305,7 @@
         @close="selectedObject.close()"
         @navigate="onObjectNavigate"
       />
+      <LinkAnalysisPanel />
     </main>
   </div>
 </template>
@@ -321,6 +321,8 @@ import ObjectPanel from '@/components/ObjectPanel.vue';
 import ObjectTrackLayer from '@/components/ObjectTrackLayer.vue';
 import BufferRingLayer from '@/components/BufferRingLayer.vue';
 import GeoResultsLayer from '@/components/GeoResultsLayer.vue';
+import LinkAnalysisLayer from '@/components/LinkAnalysisLayer.vue';
+import LinkAnalysisPanel from '@/components/LinkAnalysisPanel.vue';
 import GeoAnalysisPanel from '@/components/GeoAnalysisPanel.vue';
 import ObjectExplorer from '@/components/ObjectExplorer.vue';
 import ModulesPanel from '@/components/ModulesPanel.vue';
@@ -347,12 +349,12 @@ import { useRightDockStore } from '@/stores/rightDock';
 import { useAreasStore } from '@/stores/areas';
 import { useAiStore } from '@/stores/ai';
 import { useTasksUiStore } from '@/stores/tasksUi';
+import { useViewPresetsStore } from '@/stores/viewPresets';
 import { useCopUiStore, type CopDrawer } from '@/stores/copUi';
+import { isEmptyMapState, type CopViewState } from '@/utils/copView';
 import CesiumGlobe from '@/components/CesiumGlobe.vue';
 import BasemapController from '@/components/BasemapController.vue';
-import SensorLayer from '@/components/SensorLayer.vue';
 import AreaLayer from '@/components/AreaLayer.vue';
-import TrackLayer from '@/components/TrackLayer.vue';
 import SatelliteLayer from '@/components/SatelliteLayer.vue';
 import CountryPickLayer from '@/components/CountryPickLayer.vue';
 import CountryIntelPanel from '@/components/CountryIntelPanel.vue';
@@ -400,6 +402,8 @@ const route = useRoute();
 const router = useRouter();
 const selectedObject = useSelectedObjectStore();
 const investigation = useInvestigationStore();
+const viewPresets = useViewPresetsStore();
+const autoRestoreCaseId = ref<string | null>(null);
 const selectionSet = useSelectionSetStore();
 const iot = useIotStore();
 const tracks = useTrackStore();
@@ -423,6 +427,7 @@ const clockWrapStyle = computed(() => {
 const cesiumGlobeRef = ref<{
   flyHome: () => void;
   cycleSceneMode: () => void;
+  setSceneMode: (key: SceneModeKey) => void;
 } | null>(null);
 
 const sceneModeKey = ref<SceneModeKey>('3d');
@@ -445,6 +450,7 @@ function syncSceneModeFromViewer() {
   if (mode === CesiumAny.SceneMode.SCENE2D) sceneModeKey.value = '2d';
   else if (mode === CesiumAny.SceneMode.COLUMBUS_VIEW) sceneModeKey.value = 'cv';
   else sceneModeKey.value = '3d';
+  viewPresets.setSceneModeKey(sceneModeKey.value);
 }
 
 function flyHome() {
@@ -453,6 +459,10 @@ function flyHome() {
 
 function cycleSceneMode() {
   cesiumGlobeRef.value?.cycleSceneMode();
+}
+
+function setSceneMode(key: SceneModeKey) {
+  cesiumGlobeRef.value?.setSceneMode(key);
 }
 
 function toggleClockMenu() {
@@ -688,11 +698,34 @@ watch(
   }
 );
 
+/** Restore investigation COP snapshot when switching cases. */
+watch(
+  () => investigation.active?.id,
+  () => {
+    tryRestoreActiveCaseMap();
+  }
+);
+
+function tryRestoreActiveCaseMap() {
+  const id = investigation.active?.id;
+  if (!id || !viewer.value) return;
+  if (autoRestoreCaseId.value === id) return;
+  const state = investigation.active?.mapState as CopViewState | undefined;
+  if (isEmptyMapState(state)) return;
+  autoRestoreCaseId.value = id;
+  viewPresets.apply(state, true);
+}
+
 function onViewerReady(v: any) {
   viewer.value = v;
   morphCompleteRemover?.();
   morphCompleteRemover = null;
   syncSceneModeFromViewer();
+  viewPresets.registerViewer(v, {
+    getSceneMode: () => sceneModeKey.value,
+    setSceneMode,
+  });
+  tryRestoreActiveCaseMap();
   const onMorphDone = () => syncSceneModeFromViewer();
   v.scene.morphComplete.addEventListener(onMorphDone);
   morphCompleteRemover = () => {

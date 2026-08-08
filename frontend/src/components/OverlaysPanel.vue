@@ -16,6 +16,41 @@
       </div>
     </header>
 
+    <section class="presets">
+      <div class="sec-label">
+        <span>{{ t('presets.title') }}</span>
+      </div>
+      <div class="preset-row">
+        <input
+          v-model="presetName"
+          type="text"
+          class="preset-name"
+          :placeholder="t('presets.namePh')"
+          @keydown.enter.prevent="savePreset"
+        />
+        <button type="button" class="preset-btn" @click="savePreset">
+          {{ t('presets.save') }}
+        </button>
+      </div>
+      <p v-if="presetMsg" class="preset-msg" :class="{ err: presetErr }">{{ presetMsg }}</p>
+      <ul v-if="viewPresets.presets.length" class="preset-list">
+        <li v-for="p in viewPresets.presets" :key="p.id">
+          <button type="button" class="preset-load" :title="p.createdAt" @click="loadPreset(p.id)">
+            {{ p.name }}
+          </button>
+          <button
+            type="button"
+            class="preset-del"
+            :title="t('presets.remove')"
+            @click="viewPresets.removePreset(p.id)"
+          >
+            ×
+          </button>
+        </li>
+      </ul>
+      <p v-else class="preset-empty">{{ t('presets.empty') }}</p>
+    </section>
+
     <section class="basemap">
       <button
         type="button"
@@ -170,6 +205,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useOverlaysStore } from '@/stores/overlays';
+import { useViewPresetsStore } from '@/stores/viewPresets';
 import { useI18n } from '@/composables/useI18n';
 import MilitaryBaseLayerSettings from '@/components/MilitaryBaseLayerSettings.vue';
 import EarthquakeLayerSettings from '@/components/EarthquakeLayerSettings.vue';
@@ -218,6 +254,28 @@ function isStubLayer(id: string) {
 }
 
 const overlaysStore = useOverlaysStore();
+const viewPresets = useViewPresetsStore();
+const presetName = ref('');
+const presetMsg = ref('');
+const presetErr = ref(false);
+
+function savePreset() {
+  const row = viewPresets.savePreset(presetName.value);
+  if (!row) {
+    presetErr.value = true;
+    presetMsg.value = t('presets.saveFail');
+    return;
+  }
+  presetErr.value = false;
+  presetMsg.value = t('presets.saveOk').replace('{name}', row.name);
+  presetName.value = '';
+}
+
+function loadPreset(id: string) {
+  const ok = viewPresets.applyPreset(id);
+  presetErr.value = !ok;
+  presetMsg.value = ok ? t('presets.loadOk') : t('presets.loadFail');
+}
 
 /** Target on-screen size in physical px (matches OS display-scale rulers). */
 const CARD_WIDTH_PX = 220;
@@ -459,6 +517,111 @@ watch(
 .close:hover {
   color: #e8e8e8;
   background: rgba(255, 255, 255, 0.06);
+}
+
+.presets {
+  flex-shrink: 0;
+  padding: 0.45rem 0 0.55rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  margin-bottom: 0.35rem;
+}
+
+.presets .sec-label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6a707a;
+  margin-bottom: 0.35rem;
+}
+
+.preset-row {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.preset-name {
+  flex: 1;
+  min-width: 0;
+  background: #0a0c10;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e8e2d2;
+  font-size: 11px;
+  padding: 0.28rem 0.4rem;
+  border-radius: 4px;
+}
+
+.preset-btn {
+  border: 1px solid rgba(0, 255, 157, 0.4);
+  background: rgba(0, 255, 157, 0.1);
+  color: #00ff9d;
+  font-size: 11px;
+  padding: 0.28rem 0.5rem;
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+
+.preset-msg {
+  margin: 0.3rem 0 0;
+  font-size: 10px;
+  color: #5ec8c8;
+}
+
+.preset-msg.err {
+  color: #e07a5f;
+}
+
+.preset-empty {
+  margin: 0.35rem 0 0;
+  font-size: 10px;
+  color: #6a707a;
+}
+
+.preset-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.preset-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.preset-load {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: #c5cad3;
+  font-size: 11px;
+  padding: 0.3rem 0.1rem;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-load:hover {
+  color: #00ff9d;
+}
+
+.preset-del {
+  border: none;
+  background: transparent;
+  color: #6a707a;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0.2rem 0.35rem;
+}
+
+.preset-del:hover {
+  color: #e07a5f;
 }
 
 .basemap {

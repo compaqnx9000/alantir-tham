@@ -43,6 +43,13 @@ let primitives: any = null;
 let handler: any = null;
 let scrubTimer: number | undefined;
 let dataReady = false;
+/** Days window last fetched from FIRMS NRT. */
+let loadedDays = 0;
+
+function neededFirmsDays() {
+  if (mission.isLive) return 1;
+  return Math.min(10, Math.max(1, Math.ceil(mission.rangeHours / 24)));
+}
 
 function numOrNull(v: unknown) {
   const n = Number(v);
@@ -97,10 +104,12 @@ async function openFireObject(fire?: FirmsFireFeature | null) {
   });
 }
 
-async function ensureData() {
+async function ensureData(force = false) {
+  const days = neededFirmsDays();
+  if (!force && dataReady && loadedDays >= days) return;
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
-    const { list } = await fetchFirmsPoints();
+    const { list } = await fetchFirmsPoints(days);
     points = list
       .map((p) => {
         const lat = Number(p.latitude ?? p.lat);
@@ -128,6 +137,7 @@ async function ensureData() {
         } as FirmsFireFeature;
       })
       .filter(Boolean) as FirmsFireFeature[];
+    loadedDays = days;
     rebuildFacets();
     dataReady = true;
   })();
@@ -229,6 +239,7 @@ async function syncLayer(on: boolean) {
     points = [];
     visible = [];
     dataReady = false;
+    loadedDays = 0;
     return;
   }
   try {
@@ -280,11 +291,22 @@ watch(
 );
 
 watch(
-  () => [mission.mode, mission.displayMs] as const,
-  () => {
-    if (!overlays.enabled.firms || !dataReady) return;
-    if (mission.isScrubbing) scheduleRedraw();
-    else showPrimitives();
+  () => [mission.mode, mission.displayMs, mission.rangeHours] as const,
+  async () => {
+    if (!overlays.enabled.firms) return;
+    if (mission.isScrubbing) {
+      const need = neededFirmsDays();
+      if (!dataReady || loadedDays < need) {
+        try {
+          await ensureData();
+        } catch (err) {
+          console.warn('[firms] scrub reload failed', err);
+        }
+      }
+      scheduleRedraw();
+    } else if (dataReady) {
+      showPrimitives();
+    }
   }
 );
 
@@ -308,5 +330,6 @@ onUnmounted(() => {
   points = [];
   visible = [];
   dataReady = false;
+  loadedDays = 0;
 });
 </script>

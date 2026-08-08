@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
 import AppShell from '@/layouts/AppShell.vue';
+import LoginView from '@/views/LoginView.vue';
 import GlobeView from '@/views/GlobeView.vue';
 import HomeView from '@/views/HomeView.vue';
 import AreaManager from '@/views/AreaManager.vue';
@@ -8,10 +10,16 @@ import AIAnalysis from '@/views/AIAnalysis.vue';
 import GraphView from '@/views/GraphView.vue';
 
 const routes = [
-  { path: '/login', redirect: '/globe' },
+  {
+    path: '/login',
+    name: 'Login',
+    component: LoginView,
+    meta: { public: true, titleKey: 'page.login' },
+  },
   {
     path: '/',
     component: AppShell,
+    meta: { public: false },
     children: [
       { path: '', redirect: '/globe' },
       {
@@ -52,6 +60,22 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+});
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore();
+  if (!auth.user && auth.token) {
+    await auth.restore();
+  }
+  const isPublic = Boolean(to.meta.public);
+  if (!isPublic && !auth.isAuthenticated) {
+    return { path: '/login', query: { redirect: to.fullPath } };
+  }
+  if (to.path === '/login' && auth.isAuthenticated) {
+    const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : '/globe';
+    return redirect;
+  }
+  return true;
 });
 
 export default router;

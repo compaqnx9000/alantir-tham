@@ -17,9 +17,13 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Auth gate disabled — keep token cleanup only
     if (error.response?.status === 401) {
       localStorage.removeItem('sa_token');
+      const path = window.location.pathname;
+      if (path !== '/login') {
+        const redirect = encodeURIComponent(path + window.location.search);
+        window.location.href = `/login?redirect=${redirect}`;
+      }
     }
     return Promise.reject(error);
   }

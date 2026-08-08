@@ -4,7 +4,7 @@ import * as graphApi from '@/api/graph';
 import type { GraphQueryOpts, GraphSource } from '@/api/graph';
 import type { GraphData } from '@/types/graph';
 
-export const DEFAULT_GRAPH_REL_TYPES = ['near', 'located_in', 'detected_near'] as const;
+export const DEFAULT_GRAPH_REL_TYPES = ['near', 'located_in', 'detected_near', 'bound_for'] as const;
 export const GRAPH_REL_CHIP_TYPES = [
   ...DEFAULT_GRAPH_REL_TYPES,
   'same_as',

@@ -1,4 +1,6 @@
 import os
+from typing import Any, Optional
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
@@ -12,6 +14,8 @@ class AnalyzeRequest(BaseModel):
     type: str
     token: str
     question: str = ""
+    # Investigation-scoped briefing context from COP (pins + nearby + alerts).
+    context: Optional[dict[str, Any]] = None
 
 
 PROMPTS = {
@@ -19,13 +23,26 @@ PROMPTS = {
     "anomaly": "你是一位异常检测专家。请根据以下 tracks、alerts、iot 数据，指出当前最突出的异常点，并给出简要原因和应对建议。",
     "forecast": "你是一位态势预测专家。请基于以下最近数据趋势，预测未来 30 分钟至 2 小时可能的发展，并给出置信度。",
     "report": "你是一位作战态势报告撰写员。请根据以下数据生成一份结构化态势报告，包含当前态势、关键威胁、资源状态和应对建议。",
+    "investigation": (
+        "你是一位调查案件作战简报撰写员。请仅依据用户提供的调查上下文（案件备注、钉选对象、邻近对象、关联告警/任务），"
+        "用中文生成结构化作战简报，严格使用以下小节标题（按顺序）：\n"
+        "1. 态势概述\n"
+        "2. 关键实体与邻近关系\n"
+        "3. 告警与风险\n"
+        "4. 建议行动\n"
+        "要求：不超过 450 字；只使用给定事实，不要编造坐标/身份；若某类数据缺失请明确写「无」。"
+        "不要输出 Markdown 代码块。"
+    ),
 }
 
 
 @router.post("/analyze")
 async def analyze(payload: AnalyzeRequest):
     if payload.type not in PROMPTS:
-        raise HTTPException(status_code=400, detail="type must be summary, anomaly, forecast or report")
+        raise HTTPException(
+            status_code=400,
+            detail="type must be summary, anomaly, forecast, report or investigation",
+        )
 
     llm = ChatOpenAI(
         model=os.getenv("LLM_MODEL", "gpt-3.5-turbo"),
@@ -38,14 +55,19 @@ async def analyze(payload: AnalyzeRequest):
     if payload.question:
         system += f"\n用户额外关注点：{payload.question}"
 
-    tracks = await targets.get_active_targets(payload.token)
-    active_alerts = await alerts.get_recent_alerts(payload.token, "new")
-    iot_data = await iot.get_latest_iot(payload.token, 20)
-    context = {
-        "active_tracks": tracks,
-        "active_alerts": active_alerts,
-        "recent_iot": iot_data,
-    }
+    if payload.type == "investigation":
+        if not payload.context or not isinstance(payload.context, dict):
+            raise HTTPException(status_code=400, detail="investigation analyze requires context")
+        context = payload.context
+    else:
+        tracks = await targets.get_active_targets(payload.token)
+        active_alerts = await alerts.get_recent_alerts(payload.token, "new")
+        iot_data = await iot.get_latest_iot(payload.token, 20)
+        context = {
+            "active_tracks": tracks,
+            "active_alerts": active_alerts,
+            "recent_iot": iot_data,
+        }
 
     prompt = ChatPromptTemplate.from_messages(
         [

@@ -35,11 +35,13 @@
 import { computed } from 'vue';
 import { useRightDockStore, type RightDockPanelId } from '@/stores/rightDock';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
+import { useLinkAnalysisStore } from '@/stores/linkAnalysis';
 
 const emit = defineEmits<{ (e: 'close-intel'): void }>();
 
 const dock = useRightDockStore();
 const selectedObject = useSelectedObjectStore();
+const linkAnalysis = useLinkAnalysisStore();
 
 const dockStyle = computed(() => {
   if (!dock.hasDocked) return { width: '0px' };
@@ -61,6 +63,10 @@ function tabLabel(id: RightDockPanelId) {
 function closeTab(id: RightDockPanelId) {
   if (id === 'object') {
     selectedObject.close();
+    return;
+  }
+  if (id === 'links') {
+    linkAnalysis.close();
     return;
   }
   if (id === 'intel') {

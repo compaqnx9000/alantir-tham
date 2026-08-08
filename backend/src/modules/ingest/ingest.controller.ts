@@ -3,8 +3,10 @@ import { insertIotData } from '../iot/iot.service';
 import { processDetection } from '../tracks/tracks.service';
 import { evaluateIotData, evaluateTrackPoint } from '../alerts/alert-engine.service';
 import { broadcast } from '../websocket/websocket.service';
+import { requireAuth } from '../../middleware/auth.middleware';
 
 const router = Router();
+router.use(requireAuth);
 
 router.post('/iot', async (req: Request, res: Response) => {
   try {

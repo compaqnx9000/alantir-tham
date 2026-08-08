@@ -19,6 +19,9 @@ export interface AlertWithDetails {
   event_lat: number | null;
   event_lng: number | null;
   area_object_id: string | null;
+  sla_ack_minutes: number | null;
+  sla_resolve_minutes: number | null;
+  sop_template_id: string | null;
 }
 
 export async function listAlerts(
@@ -68,6 +71,7 @@ export async function listAlerts(
     `SELECT a.id, a.rule_id, a.event_id, a.severity, a.status,
             a.created_at, a.acked_by, a.acked_at, a.resolved_at,
             r.name AS rule_name, r.rule_type, r.area_id AS rule_area_id,
+            r.sla_ack_minutes, r.sla_resolve_minutes, r.sop_template_id,
             e.event_type, e.description, e.area_id,
             ST_Y(e.geom::geometry) AS event_lat,
             ST_X(e.geom::geometry) AS event_lng,
@@ -100,6 +104,7 @@ export async function getAlertDetails(alertId: string): Promise<AlertWithDetails
     `SELECT a.id, a.rule_id, a.event_id, a.severity, a.status,
             a.created_at, a.acked_by, a.acked_at, a.resolved_at,
             r.name AS rule_name, r.rule_type, r.area_id AS rule_area_id,
+            r.sla_ack_minutes, r.sla_resolve_minutes, r.sop_template_id,
             e.event_type, e.description, e.area_id,
             ST_Y(e.geom::geometry) AS event_lat,
             ST_X(e.geom::geometry) AS event_lng,

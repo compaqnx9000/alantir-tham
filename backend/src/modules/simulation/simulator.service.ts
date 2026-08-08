@@ -31,7 +31,7 @@ async function getSensorId(): Promise<string | null> {
   return res.rows[0]?.id ?? null;
 }
 
-/** Prefer Taiwan / no_fly areas that have an enabled area rule. */
+/** Prefer Taiwan / no_fly areas that have an enabled *enter* area rule. */
 async function pickTarget(): Promise<SimTarget | null> {
   const res = await pool.query(
     `SELECT a.id AS area_id, a.name AS area_name,
@@ -43,6 +43,7 @@ async function pickTarget(): Promise<SimTarget | null> {
      WHERE r.rule_type = 'area'
        AND r.enabled = true
        AND a.geom IS NOT NULL
+       AND COALESCE(r.conditions->>'mode', r.conditions->>'type', 'enter') IN ('enter', '')
      ORDER BY
        CASE
          WHEN a.name ILIKE '%taiwan%' OR a.name ILIKE '%台湾%' OR a.name ILIKE '%台灣%'

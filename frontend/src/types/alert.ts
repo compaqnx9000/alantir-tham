@@ -17,6 +17,9 @@ export interface Alert {
   event_lat?: number | null;
   event_lng?: number | null;
   area_object_id?: string | null;
+  sla_ack_minutes?: number | null;
+  sla_resolve_minutes?: number | null;
+  sop_template_id?: string | null;
 }
 
 export interface AlertRule {
@@ -29,4 +32,7 @@ export interface AlertRule {
   area_id: string | null;
   enabled: boolean;
   created_at: string;
+  sop_template_id?: string | null;
+  sla_ack_minutes?: number | null;
+  sla_resolve_minutes?: number | null;
 }

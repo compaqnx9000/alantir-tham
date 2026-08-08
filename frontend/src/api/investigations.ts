@@ -7,9 +7,21 @@ export interface Investigation {
   title: string;
   status: InvestigationStatus;
   notes: string;
+  mapState?: Record<string, any>;
+  ownerId?: string | null;
+  visibility?: 'private' | 'shared' | 'org';
+  myRole?: string | null;
   createdAt: string;
   updatedAt: string;
   objectCount?: number;
+}
+
+export interface InvestigationMember {
+  userId: string;
+  username: string;
+  displayName: string;
+  role: 'viewer' | 'editor' | 'owner';
+  createdAt: string;
 }
 
 export interface InvestigationObject {
@@ -44,7 +56,12 @@ export function createInvestigation(body: { title: string; notes?: string }) {
 
 export function updateInvestigation(
   id: string,
-  body: Partial<{ title: string; status: InvestigationStatus; notes: string }>
+  body: Partial<{
+    title: string;
+    status: InvestigationStatus;
+    notes: string;
+    mapState: Record<string, any>;
+  }>
 ) {
   return client.patch<{ ok: boolean; data: Investigation }>(`/investigations/${id}`, body);
 }
@@ -83,9 +100,16 @@ export interface InvestigateFromAlertResult {
     alertId: string | null;
     notes: string;
     status: string;
+    dueAt?: string | null;
+    assignee?: string | null;
+    assigneeName?: string | null;
+    investigationId?: string | null;
+    sopProgress?: Array<{ id: string; label: string; done: boolean }>;
+    slaState?: string;
   };
   pinned: string[];
   acked: boolean;
+  reused?: boolean;
 }
 
 /** Closed-loop: task + SOP + case + pin evidence (+ ack). */
@@ -96,5 +120,27 @@ export function investigateFromAlert(
   return client.post<{ ok: boolean; data: InvestigateFromAlertResult }>(
     `/investigations/from-alert/${alertId}`,
     body || {}
+  );
+}
+
+export function listInvestigationMembers(investigationId: string) {
+  return client.get<{ ok: boolean; data: InvestigationMember[] }>(
+    `/investigations/${investigationId}/members`
+  );
+}
+
+export function addInvestigationMember(
+  investigationId: string,
+  body: { userId: string; role?: 'viewer' | 'editor' | 'owner' }
+) {
+  return client.post<{ ok: boolean; data: InvestigationMember[] }>(
+    `/investigations/${investigationId}/members`,
+    body
+  );
+}
+
+export function removeInvestigationMember(investigationId: string, userId: string) {
+  return client.delete<{ ok: boolean; data: InvestigationMember[] }>(
+    `/investigations/${investigationId}/members/${userId}`
   );
 }

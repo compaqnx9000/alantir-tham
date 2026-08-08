@@ -21,12 +21,16 @@ router.post('/ask', requireAuth, async (req: Request, res: Response) => {
 
 router.post('/analyze', requireAuth, async (req: Request, res: Response) => {
   try {
-    const { type, question } = req.body;
+    const { type, question, context } = req.body || {};
     if (!type) {
       return res.status(400).json({ message: 'type is required' });
     }
     const token = req.headers.authorization?.slice(7) || '';
-    const result = await analyze(type, token, question || '');
+    const ctx =
+      context && typeof context === 'object' && !Array.isArray(context)
+        ? (context as Record<string, any>)
+        : undefined;
+    const result = await analyze(type, token, question || '', ctx);
     res.json(result);
   } catch (err: any) {
     res.status(502).json({ message: err.message || 'AI service unavailable' });

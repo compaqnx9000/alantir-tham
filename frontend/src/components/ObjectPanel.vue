@@ -122,6 +122,9 @@
         >
           {{ pinned ? t('object.unpin') : t('object.pinInvestigation') }}
         </button>
+        <button type="button" class="act" @click="openLinkAnalysis">
+          {{ t('object.openLinks') }}
+        </button>
         <button type="button" class="act" @click="openInGraph">
           {{ t('object.openGraph') }}
         </button>
@@ -134,6 +137,15 @@
           @click="toggleGraphCenter"
         >
           {{ isGraphCenter ? t('graph.clearCenter') : t('graph.setCenter') }}
+        </button>
+        <button
+          type="button"
+          class="act"
+          :disabled="!detail.object.id || !canSetPathTarget"
+          :title="t('object.setPathTargetHint')"
+          @click="setAsPathTarget"
+        >
+          {{ t('object.setPathTarget') }}
         </button>
         <button
           type="button"
@@ -462,6 +474,8 @@ import { useGeoAnalysisStore } from '@/stores/geoAnalysis';
 import { useAreasStore } from '@/stores/areas';
 import { useAuthStore } from '@/stores/auth';
 import { useAiStore } from '@/stores/ai';
+import { useLinkAnalysisStore } from '@/stores/linkAnalysis';
+import { useTasksUiStore } from '@/stores/tasksUi';
 import { useI18n } from '@/composables/useI18n';
 import ObjectTimeline from '@/components/ObjectTimeline.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
@@ -501,6 +515,8 @@ const geo = useGeoAnalysisStore();
 const areas = useAreasStore();
 const auth = useAuthStore();
 const ai = useAiStore();
+const linkAnalysis = useLinkAnalysisStore();
+const tasksUi = useTasksUiStore();
 
 const isDocked = computed(
   () => props.dockable && props.open && rightDock.entries.object.docked
@@ -951,6 +967,8 @@ async function investigateAlert(a: Alert) {
     actionMsg.value = t('alertsFeed.investigateOk')
       .replace('{case}', data.investigation.title)
       .replace('{task}', data.task.id.slice(0, 8));
+    tasksUi.openPanel(data.task.id);
+    void tasksUi.refresh();
     const oid = detail.value?.object?.id;
     if (oid) {
       await Promise.all([loadAlertsFor(oid), loadTasksFor(oid)]);
@@ -1049,6 +1067,48 @@ function openInGraph() {
   const obj = detail.value?.object;
   if (!obj?.id) return;
   void router.push({ path: '/graph', query: { object: obj.id } });
+}
+
+function openLinkAnalysis() {
+  const obj = detail.value?.object;
+  if (!obj?.id) return;
+  linkAnalysis.openPanel({
+    centerId: obj.id,
+    centerLabel: obj.name || '',
+  });
+  // Link Analysis panel lives on the COP.
+  if (route.name !== 'Globe' && route.path !== '/globe') {
+    void router.push({ path: '/globe' });
+  }
+  actionMsg.value = t('object.linkAnalysisOpened');
+  actionErr.value = false;
+}
+
+const canSetPathTarget = computed(() => {
+  const id = detail.value?.object?.id;
+  if (!id) return false;
+  return Boolean(linkAnalysis.centerId && linkAnalysis.centerId !== id);
+});
+
+function setAsPathTarget() {
+  const obj = detail.value?.object;
+  if (!obj?.id) return;
+  if (!linkAnalysis.centerId) {
+    linkAnalysis.openPanel({
+      centerId: obj.id,
+      centerLabel: obj.name || '',
+    });
+    actionMsg.value = t('object.linkAnalysisOpened');
+    actionErr.value = false;
+    return;
+  }
+  linkAnalysis.openPanel({
+    pathToId: obj.id,
+    pathToLabel: obj.name || '',
+  });
+  void linkAnalysis.findPath();
+  actionMsg.value = t('object.pathTargetSet');
+  actionErr.value = false;
 }
 
 function setAsGraphCenter() {

@@ -107,7 +107,18 @@ function cycleSceneMode() {
   else viewer.scene.morphTo3D(0.7);
 }
 
-defineExpose({ getViewer, flyHome, cycleSceneMode });
+function setSceneMode(key: '3d' | '2d' | 'cv') {
+  if (!viewer || viewer.isDestroyed?.()) return;
+  const C = Cesium as any;
+  const mode = viewer.scene.mode;
+  if (key === '3d' && mode !== C.SceneMode.SCENE3D) viewer.scene.morphTo3D(0.7);
+  else if (key === '2d' && mode !== C.SceneMode.SCENE2D) viewer.scene.morphTo2D(0.7);
+  else if (key === 'cv' && mode !== C.SceneMode.COLUMBUS_VIEW) {
+    viewer.scene.morphToColumbusView(0.7);
+  }
+}
+
+defineExpose({ getViewer, flyHome, cycleSceneMode, setSceneMode });
 </script>
 
 <style scoped>

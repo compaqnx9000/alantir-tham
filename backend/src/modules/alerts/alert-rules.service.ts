@@ -10,6 +10,9 @@ export interface AlertRule {
   area_id: string | null;
   enabled: boolean;
   created_at: string;
+  sop_template_id: string | null;
+  sla_ack_minutes: number | null;
+  sla_resolve_minutes: number | null;
 }
 
 export interface CreateRuleInput {
@@ -20,6 +23,9 @@ export interface CreateRuleInput {
   severity?: number;
   area_id?: string;
   enabled?: boolean;
+  sop_template_id?: string | null;
+  sla_ack_minutes?: number | null;
+  sla_resolve_minutes?: number | null;
 }
 
 export async function listRules(filters: Partial<{ rule_type: string; enabled: boolean }> = {}): Promise<AlertRule[]> {
@@ -36,7 +42,8 @@ export async function listRules(filters: Partial<{ rule_type: string; enabled: b
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const res = await pool.query(
-    `SELECT id, name, rule_type, description, conditions, severity, area_id, enabled, created_at
+    `SELECT id, name, rule_type, description, conditions, severity, area_id, enabled, created_at,
+            sop_template_id, sla_ack_minutes, sla_resolve_minutes
      FROM alert_rules
      ${where}
      ORDER BY created_at DESC`,
@@ -47,7 +54,8 @@ export async function listRules(filters: Partial<{ rule_type: string; enabled: b
 
 export async function getRule(id: string): Promise<AlertRule | null> {
   const res = await pool.query(
-    `SELECT id, name, rule_type, description, conditions, severity, area_id, enabled, created_at
+    `SELECT id, name, rule_type, description, conditions, severity, area_id, enabled, created_at,
+            sop_template_id, sla_ack_minutes, sla_resolve_minutes
      FROM alert_rules
      WHERE id = $1`,
     [id]
@@ -57,9 +65,13 @@ export async function getRule(id: string): Promise<AlertRule | null> {
 
 export async function createRule(input: CreateRuleInput): Promise<AlertRule> {
   const res = await pool.query(
-    `INSERT INTO alert_rules (name, rule_type, description, conditions, severity, area_id, enabled)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING id, name, rule_type, description, conditions, severity, area_id, enabled, created_at`,
+    `INSERT INTO alert_rules (
+       name, rule_type, description, conditions, severity, area_id, enabled,
+       sop_template_id, sla_ack_minutes, sla_resolve_minutes
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     RETURNING id, name, rule_type, description, conditions, severity, area_id, enabled, created_at,
+               sop_template_id, sla_ack_minutes, sla_resolve_minutes`,
     [
       input.name,
       input.rule_type,
@@ -68,6 +80,9 @@ export async function createRule(input: CreateRuleInput): Promise<AlertRule> {
       input.severity ?? 3,
       input.area_id || null,
       input.enabled ?? true,
+      input.sop_template_id || null,
+      input.sla_ack_minutes ?? null,
+      input.sla_resolve_minutes ?? null,
     ]
   );
   return res.rows[0];
@@ -85,6 +100,18 @@ export async function updateRule(id: string, input: Partial<CreateRuleInput>): P
   if (input.severity !== undefined) { updates.push(`severity = $${idx++}`); params.push(input.severity); }
   if (input.area_id !== undefined) { updates.push(`area_id = $${idx++}`); params.push(input.area_id); }
   if (input.enabled !== undefined) { updates.push(`enabled = $${idx++}`); params.push(input.enabled); }
+  if (input.sop_template_id !== undefined) {
+    updates.push(`sop_template_id = $${idx++}`);
+    params.push(input.sop_template_id);
+  }
+  if (input.sla_ack_minutes !== undefined) {
+    updates.push(`sla_ack_minutes = $${idx++}`);
+    params.push(input.sla_ack_minutes);
+  }
+  if (input.sla_resolve_minutes !== undefined) {
+    updates.push(`sla_resolve_minutes = $${idx++}`);
+    params.push(input.sla_resolve_minutes);
+  }
 
   if (updates.length === 0) return getRule(id);
   params.push(id);
@@ -92,7 +119,8 @@ export async function updateRule(id: string, input: Partial<CreateRuleInput>): P
     `UPDATE alert_rules
      SET ${updates.join(', ')}, updated_at = NOW()
      WHERE id = $${idx}
-     RETURNING id, name, rule_type, description, conditions, severity, area_id, enabled, created_at`,
+     RETURNING id, name, rule_type, description, conditions, severity, area_id, enabled, created_at,
+               sop_template_id, sla_ack_minutes, sla_resolve_minutes`,
     params
   );
   return res.rows[0] || null;

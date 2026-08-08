@@ -58,6 +58,7 @@
           <option :value="6">6h</option>
           <option :value="12">12h</option>
           <option :value="24">24h</option>
+          <option :value="48">48h</option>
         </select>
       </label>
       <span class="hint">{{ t('mission.hint') }}</span>

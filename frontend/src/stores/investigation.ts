@@ -210,6 +210,24 @@ export const useInvestigationStore = defineStore('investigation', () => {
     }
   }
 
+  async function saveMapState(mapState: Record<string, any>) {
+    if (!active.value?.id) return false;
+    error.value = '';
+    try {
+      const res = await updateInvestigation(active.value.id, { mapState });
+      const row = res.data?.data;
+      if (row) {
+        active.value = { ...active.value, ...row };
+      } else if (active.value) {
+        active.value = { ...active.value, mapState };
+      }
+      return true;
+    } catch (e: any) {
+      error.value = e?.response?.data?.message || e?.message || 'Save map state failed';
+      return false;
+    }
+  }
+
   function isPinned(objectId: string) {
     return objectIds.value.has(objectId);
   }
@@ -242,6 +260,7 @@ export const useInvestigationStore = defineStore('investigation', () => {
     investigateFromAlert,
     remove,
     saveNotes,
+    saveMapState,
     isPinned,
     getPinNote,
     updatePinNote,

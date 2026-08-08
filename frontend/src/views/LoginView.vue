@@ -6,7 +6,7 @@
         <span class="mark">ZeroGLab</span>
         <div>
           <p class="gotham-label">ZeroGLab</p>
-          <h1>登录</h1>
+          <h1>{{ t('page.login') }}</h1>
         </div>
       </div>
       <label class="field">
@@ -39,19 +39,25 @@
 import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { useI18n } from '@/composables/useI18n';
 
 const form = reactive({ username: '', password: '' });
 const loading = ref(false);
 const error = ref('');
 const auth = useAuthStore();
 const router = useRouter();
+const { t } = useI18n();
 
 async function handleLogin() {
   loading.value = true;
   error.value = '';
   try {
     await auth.login(form);
-    router.push('/');
+    const redirect =
+      typeof router.currentRoute.value.query.redirect === 'string'
+        ? router.currentRoute.value.query.redirect
+        : '/globe';
+    await router.push(redirect || '/globe');
   } catch (err: any) {
     error.value = err.response?.data?.message || '登录失败，请检查用户名或密码';
   } finally {

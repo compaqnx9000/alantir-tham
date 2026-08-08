@@ -1,9 +1,11 @@
 import { Request, Response, Router } from 'express';
 import * as areas from './areas.service';
+import { requireAuth } from '../../middleware/auth.middleware';
 
 const router = Router();
+router.use(requireAuth);
 
-/** Areas API is open (no auth) for local COP / demo use. */
+/** GET /api/areas */
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const data = await areas.listAreas();

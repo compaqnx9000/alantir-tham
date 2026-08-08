@@ -20,16 +20,55 @@
         <h2>创建规则</h2>
         <form class="form" @submit.prevent="onCreateRule">
           <input v-model="ruleForm.name" placeholder="规则名称" required />
-          <select v-model="ruleForm.rule_type" required>
-            <option value="area">区域（进入禁飞区/任务区）</option>
+          <select v-model="ruleForm.rule_type" required @change="onRuleTypeChange">
+            <option value="area">区域地理（进入/离开/驻留）</option>
+            <option value="proximity">船↔设施接近</option>
             <option value="custom">IoT 阈值</option>
           </select>
-          <select v-if="ruleForm.rule_type === 'area'" v-model="ruleForm.area_id" required>
-            <option value="">选择区域</option>
-            <option v-for="area in areasStore.areas" :key="area.id" :value="area.id">
-              {{ area.name }}
-            </option>
-          </select>
+
+          <template v-if="ruleForm.rule_type === 'area'">
+            <select v-model="ruleForm.area_id" required>
+              <option value="">选择区域</option>
+              <option v-for="area in areasStore.areas" :key="area.id" :value="area.id">
+                {{ area.name }}
+              </option>
+            </select>
+            <select v-model="ruleForm.area_mode" required>
+              <option value="enter">进入</option>
+              <option value="leave">离开</option>
+              <option value="dwell">驻留</option>
+            </select>
+            <input
+              v-if="ruleForm.area_mode === 'dwell'"
+              v-model.number="ruleForm.dwell_minutes"
+              type="number"
+              min="1"
+              max="1440"
+              placeholder="驻留分钟"
+              required
+            />
+          </template>
+
+          <template v-else-if="ruleForm.rule_type === 'proximity'">
+            <input
+              v-model.number="ruleForm.distance_meters"
+              type="number"
+              min="50"
+              max="50000"
+              placeholder="接近距离（米）"
+              required
+            />
+            <input
+              v-model.number="ruleForm.cooldown_minutes"
+              type="number"
+              min="1"
+              max="1440"
+              placeholder="冷却分钟"
+              required
+            />
+            <p class="hint">主体默认 vessel，对端默认 facility（PostGIS ST_DWithin）</p>
+          </template>
+
           <div v-else class="custom-conditions">
             <input v-model="ruleForm.conditions.path" placeholder="字段，例如 temperature" required />
             <select v-model="ruleForm.conditions.operator" required>
@@ -70,7 +109,7 @@
           <div v-for="rule in rulesStore.rules" :key="rule.id" class="rule-card">
             <div>
               <strong>{{ rule.name }}</strong>
-              <span class="meta gotham-mono">{{ rule.rule_type }} · L{{ rule.severity }}</span>
+              <span class="meta gotham-mono">{{ ruleMeta(rule) }} · L{{ rule.severity }}</span>
             </div>
             <button type="button" @click="rulesStore.remove(rule.id)">删除</button>
           </div>
@@ -163,11 +202,34 @@ const ruleForm = reactive({
   name: '',
   rule_type: 'area',
   area_id: '',
+  area_mode: 'enter',
+  dwell_minutes: 15,
+  distance_meters: 2000,
+  cooldown_minutes: 30,
   conditions: { path: '', operator: '>', threshold: 0 },
   severity: 3,
   enabled: true,
 });
 
+function onRuleTypeChange() {
+  // keep form fields; required attrs gate submit
+}
+
+function ruleMeta(rule: { rule_type: string; conditions?: Record<string, any>; area_id?: string | null }) {
+  const c = rule.conditions || {};
+  if (rule.rule_type === 'area') {
+    const mode = String(c.mode || c.type || 'enter');
+    if (mode === 'dwell') return `area/${mode} ${c.minutes || '?'}m`;
+    return `area/${mode}`;
+  }
+  if (rule.rule_type === 'proximity') {
+    return `approach ${c.distance_meters || '?'}m`;
+  }
+  if (rule.rule_type === 'custom') {
+    return `iot ${c.path || ''} ${c.operator || ''} ${c.threshold ?? ''}`.trim();
+  }
+  return rule.rule_type;
+}
 async function loadTasks() {
   tasksLoading.value = true;
   try {
@@ -210,13 +272,29 @@ async function onCreateRule() {
   };
   if (ruleForm.rule_type === 'area') {
     payload.area_id = ruleForm.area_id;
-    payload.conditions = {};
+    payload.conditions = {
+      mode: ruleForm.area_mode,
+      ...(ruleForm.area_mode === 'dwell' ? { minutes: Number(ruleForm.dwell_minutes) || 15 } : {}),
+    };
+  } else if (ruleForm.rule_type === 'proximity') {
+    payload.area_id = null;
+    payload.conditions = {
+      mode: 'approach',
+      distance_meters: Number(ruleForm.distance_meters) || 2000,
+      cooldown_minutes: Number(ruleForm.cooldown_minutes) || 30,
+      subject_types: ['vessel'],
+      peer_types: ['facility'],
+    };
   } else {
     payload.conditions = { ...ruleForm.conditions };
   }
   await rulesStore.create(payload);
   ruleForm.name = '';
   ruleForm.area_id = '';
+  ruleForm.area_mode = 'enter';
+  ruleForm.dwell_minutes = 15;
+  ruleForm.distance_meters = 2000;
+  ruleForm.cooldown_minutes = 30;
   ruleForm.conditions = { path: '', operator: '>', threshold: 0 };
   ruleForm.severity = 3;
   ruleForm.enabled = true;
@@ -309,6 +387,13 @@ function taskStatusText(status: string) {
   display: grid;
   grid-template-columns: 1.4fr 0.7fr 0.8fr;
   gap: 0.45rem;
+}
+
+.hint {
+  margin: 0;
+  font-size: 10px;
+  color: var(--gotham-text-muted);
+  letter-spacing: 0.02em;
 }
 
 .checkbox {

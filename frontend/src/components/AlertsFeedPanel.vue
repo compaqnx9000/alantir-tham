@@ -48,6 +48,14 @@
             <strong>{{ a.rule_name || t('alertToast.unnamed') }}</strong>
             <span class="status" :class="a.status">{{ statusText(a.status) }}</span>
           </div>
+          <div class="badges">
+            <span class="sev gotham-mono">L{{ a.severity }}</span>
+            <span
+              v-if="slaLabel(a)"
+              class="sla"
+              :class="alertSlaState(a)"
+            >{{ slaLabel(a) }}</span>
+          </div>
           <p class="desc">{{ a.description }}</p>
           <time class="gotham-mono">{{ fmt(a.created_at) }}</time>
           <div class="acts">
@@ -123,6 +131,7 @@ import { useAlertsStore } from '@/stores/alerts';
 import { useAuthStore } from '@/stores/auth';
 import { useAreasStore } from '@/stores/areas';
 import { useInvestigationStore } from '@/stores/investigation';
+import { useTasksUiStore } from '@/stores/tasksUi';
 import { createTaskFromAlert } from '@/api/tasks';
 import type { Alert } from '@/types/alert';
 import {
@@ -132,6 +141,11 @@ import {
   openAlertNear,
   resolveAlertObjectId,
 } from '@/utils/alertActions';
+import {
+  alertResolveDueAt,
+  alertSlaState,
+  formatSlaBadgeLabel,
+} from '@/utils/sla';
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
@@ -143,6 +157,7 @@ const alerts = useAlertsStore();
 const auth = useAuthStore();
 const areas = useAreasStore();
 const investigation = useInvestigationStore();
+const tasksUi = useTasksUiStore();
 
 const filterStatus = ref('');
 const locatingId = ref('');
@@ -168,6 +183,11 @@ function statusText(status: string) {
     resolved: t('alertsFeed.resolved'),
   };
   return map[status] || status;
+}
+
+function slaLabel(a: Alert) {
+  void locale.value;
+  return formatSlaBadgeLabel(alertSlaState(a), alertResolveDueAt(a), t);
 }
 
 async function locate(a: Alert) {
@@ -204,6 +224,8 @@ async function createTask(a: Alert) {
       assignee: auth.user?.id || undefined,
     });
     actionMsg[a.id] = `${t('alertsFeed.taskOk')} ${res.data.data.id.slice(0, 8)}…`;
+    tasksUi.openPanel(res.data.data.id);
+    void tasksUi.refresh();
   } catch (err: any) {
     actionMsg[a.id] = err?.response?.data?.message || err?.message || t('alertsFeed.taskFail');
   } finally {
@@ -224,11 +246,15 @@ async function investigate(a: Alert) {
       actionMsg[a.id] = investigation.error || t('alertsFeed.investigateFail');
       return;
     }
-    actionMsg[a.id] = t('alertsFeed.investigateOk')
+    const base = data.reused
+      ? t('alertsFeed.investigateReused')
+      : t('alertsFeed.investigateOk');
+    actionMsg[a.id] = base
       .replace('{case}', data.investigation.title)
       .replace('{task}', data.task.id.slice(0, 8));
     if (data.acked) void alerts.fetch(filterStatus.value);
-    // Close the loop: open primary object / fly to event.
+    tasksUi.openPanel(data.task.id);
+    void tasksUi.refresh();
     await locateAlert(a, { areas: areas.areas });
   } catch (err: any) {
     actionMsg[a.id] =
@@ -457,6 +483,52 @@ onUnmounted(() => {
 .row strong {
   font-size: 12px;
   font-weight: 600;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.25rem 0 0.15rem;
+}
+
+.sev {
+  font-size: 10px;
+  color: #c4a35a;
+}
+
+.sla {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 0.12rem 0.4rem;
+  border: 1px solid rgba(0, 255, 157, 0.45);
+  background: rgba(0, 255, 157, 0.08);
+  color: #00ff9d;
+}
+
+.sla.ok {
+  color: #00ff9d;
+  border-color: rgba(0, 255, 157, 0.45);
+  background: rgba(0, 255, 157, 0.08);
+}
+
+.sla.soon {
+  color: #e8c84a;
+  border-color: rgba(232, 200, 74, 0.55);
+  background: rgba(232, 200, 74, 0.1);
+}
+
+.sla.overdue {
+  color: #e07a5f;
+  border-color: rgba(224, 122, 95, 0.55);
+  background: rgba(224, 122, 95, 0.12);
+}
+
+.sla.acked {
+  color: #5ec8c8;
+  border-color: rgba(94, 200, 200, 0.5);
+  background: rgba(94, 200, 200, 0.1);
 }
 
 .status {

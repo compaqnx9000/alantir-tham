@@ -25,3 +25,29 @@ export function getGraph(source: GraphSource = 'ontology', opts: GraphQueryOpts 
 export function getContext(type: string, id: string) {
   return client.get<any>('/graph/context', { params: { type, id } });
 }
+
+export interface GraphPathResult {
+  found: boolean;
+  fromId: string;
+  toId: string;
+  hops: number;
+  path: string[];
+  nodes: GraphData['nodes'];
+  edges: GraphData['edges'];
+}
+
+export function getGraphPath(opts: {
+  from: string;
+  to: string;
+  maxDepth?: number;
+  relTypes?: string[];
+}) {
+  return client.get<GraphPathResult>('/graph/path', {
+    params: {
+      from: opts.from,
+      to: opts.to,
+      maxDepth: opts.maxDepth,
+      relTypes: opts.relTypes?.length ? opts.relTypes.join(',') : undefined,
+    },
+  });
+}

@@ -7,6 +7,7 @@ export const useTasksUiStore = defineStore('tasksUi', () => {
   const items = ref<Task[]>([]);
   const loading = ref(false);
   const filter = ref<'open' | 'all'>('open');
+  const highlightId = ref<string | null>(null);
 
   async function refresh() {
     loading.value = true;
@@ -29,12 +30,14 @@ export const useTasksUiStore = defineStore('tasksUi', () => {
     await refresh();
   }
 
-  function openPanel() {
+  function openPanel(taskId?: string) {
     panelOpen.value = true;
+    highlightId.value = taskId || null;
   }
 
   function closePanel() {
     panelOpen.value = false;
+    highlightId.value = null;
   }
 
   return {
@@ -42,6 +45,7 @@ export const useTasksUiStore = defineStore('tasksUi', () => {
     items,
     loading,
     filter,
+    highlightId,
     refresh,
     setStatus,
     openPanel,

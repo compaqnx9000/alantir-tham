@@ -14,11 +14,21 @@ export async function askQuestion(
   return data;
 }
 
-export async function analyze(type: string, token: string, question = '') {
-  const { data } = await axios.post(`${config.aiServiceUrl}/ai/analyze`, {
-    type,
-    token,
-    question,
-  });
+export async function analyze(
+  type: string,
+  token: string,
+  question = '',
+  context?: Record<string, any>
+) {
+  const { data } = await axios.post(
+    `${config.aiServiceUrl}/ai/analyze`,
+    {
+      type,
+      token,
+      question,
+      ...(context ? { context } : {}),
+    },
+    { timeout: type === 'investigation' ? 90_000 : 45_000 }
+  );
   return data;
 }

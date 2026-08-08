@@ -181,62 +181,75 @@ export async function buildOntologyGraphAround(opts: {
     center: true,
   });
 
+  const visited = new Set<string>([centerId]);
   let frontier = [centerId];
   for (let d = 0; d < depth && frontier.length && nodes.length < limit; d++) {
-    const linkRes = await pool.query(
-      `SELECT l.id, l.src_id, l.dst_id, l.rel_type,
-              s.name AS src_name, s.type AS src_type, s.status AS src_status, s.props AS src_props,
-              ST_Y(s.geom::geometry) AS src_lat, ST_X(s.geom::geometry) AS src_lng,
-              d.name AS dst_name, d.type AS dst_type, d.status AS dst_status, d.props AS dst_props,
-              ST_Y(d.geom::geometry) AS dst_lat, ST_X(d.geom::geometry) AS dst_lng
-       FROM object_links l
-       JOIN objects s ON s.id = l.src_id AND s.status NOT IN ('archived', 'merged')
-       JOIN objects d ON d.id = l.dst_id AND d.status NOT IN ('archived', 'merged')
-       WHERE (l.valid_to IS NULL OR l.valid_to > NOW())
-         AND l.rel_type = ANY($2::text[])
-         AND (l.src_id = ANY($1::uuid[]) OR l.dst_id = ANY($1::uuid[]))
-       ORDER BY l.created_at DESC
-       LIMIT 800`,
-      [frontier, relTypes]
-    );
-
+    // Chunk frontier so a hub center's edges cannot starve outer-hop peers under LIMIT.
+    const chunkSize = 40;
     const next: string[] = [];
-    for (const e of linkRes.rows) {
-      const edgeId = `olink:${e.id}`;
-      if (edgeSet.has(edgeId)) continue;
+    for (let i = 0; i < frontier.length; i += chunkSize) {
+      if (nodes.length >= limit) break;
+      const chunk = frontier.slice(i, i + chunkSize);
+      const linkRes = await pool.query(
+        `SELECT l.id, l.src_id, l.dst_id, l.rel_type,
+                s.name AS src_name, s.type AS src_type, s.status AS src_status, s.props AS src_props,
+                ST_Y(s.geom::geometry) AS src_lat, ST_X(s.geom::geometry) AS src_lng,
+                d.name AS dst_name, d.type AS dst_type, d.status AS dst_status, d.props AS dst_props,
+                ST_Y(d.geom::geometry) AS dst_lat, ST_X(d.geom::geometry) AS dst_lng
+         FROM object_links l
+         JOIN objects s ON s.id = l.src_id AND s.status NOT IN ('archived', 'merged')
+         JOIN objects d ON d.id = l.dst_id AND d.status NOT IN ('archived', 'merged')
+         WHERE (l.valid_to IS NULL OR l.valid_to > NOW())
+           AND l.rel_type = ANY($2::text[])
+           AND (l.src_id = ANY($1::uuid[]) OR l.dst_id = ANY($1::uuid[]))
+         ORDER BY l.created_at DESC
+         LIMIT 1200`,
+        [chunk, relTypes]
+      );
 
-      addObjectNode(e.src_id, e.src_type, e.src_name, {
-        status: e.src_status,
-        props: e.src_props,
-        lat: e.src_lat != null ? Number(e.src_lat) : null,
-        lng: e.src_lng != null ? Number(e.src_lng) : null,
-      });
-      addObjectNode(e.dst_id, e.dst_type, e.dst_name, {
-        status: e.dst_status,
-        props: e.dst_props,
-        lat: e.dst_lat != null ? Number(e.dst_lat) : null,
-        lng: e.dst_lng != null ? Number(e.dst_lng) : null,
-      });
+      const frontierSet = new Set(chunk);
+      for (const e of linkRes.rows) {
+        const edgeId = `olink:${e.id}`;
 
-      // Only add edge if both endpoints made it into the node set (limit may drop peers).
-      if (!nodeSet.has(`object:${e.src_id}`) || !nodeSet.has(`object:${e.dst_id}`)) {
-        continue;
-      }
-      edgeSet.add(edgeId);
-      edges.push({
-        id: edgeId,
-        source: `object:${e.src_id}`,
-        target: `object:${e.dst_id}`,
-        label: e.rel_type,
-      });
+        addObjectNode(e.src_id, e.src_type, e.src_name, {
+          status: e.src_status,
+          props: e.src_props,
+          lat: e.src_lat != null ? Number(e.src_lat) : null,
+          lng: e.src_lng != null ? Number(e.src_lng) : null,
+        });
+        addObjectNode(e.dst_id, e.dst_type, e.dst_name, {
+          status: e.dst_status,
+          props: e.dst_props,
+          lat: e.dst_lat != null ? Number(e.dst_lat) : null,
+          lng: e.dst_lng != null ? Number(e.dst_lng) : null,
+        });
 
-      const peer = frontier.includes(e.src_id) ? e.dst_id : e.src_id;
-      if (
-        nodeSet.has(`object:${peer}`) &&
-        !frontier.includes(peer) &&
-        !next.includes(peer)
-      ) {
-        next.push(peer);
+        // Only add edge if both endpoints made it into the node set (limit may drop peers).
+        if (!nodeSet.has(`object:${e.src_id}`) || !nodeSet.has(`object:${e.dst_id}`)) {
+          continue;
+        }
+        if (!edgeSet.has(edgeId)) {
+          edgeSet.add(edgeId);
+          edges.push({
+            id: edgeId,
+            source: `object:${e.src_id}`,
+            target: `object:${e.dst_id}`,
+            label: e.rel_type,
+          });
+        }
+
+        // Discover new nodes only from the current frontier (true BFS).
+        const endpoints: Array<[string, string]> = [
+          [e.src_id, e.dst_id],
+          [e.dst_id, e.src_id],
+        ];
+        for (const [from, to] of endpoints) {
+          if (!frontierSet.has(from)) continue;
+          if (visited.has(to)) continue;
+          if (!nodeSet.has(`object:${to}`)) continue;
+          visited.add(to);
+          next.push(to);
+        }
       }
     }
     frontier = next;
@@ -351,6 +364,175 @@ export async function buildLegacyGraph(): Promise<{ nodes: GraphNode[]; edges: G
   }
 
   return { nodes, edges };
+}
+
+/**
+ * Shortest path between two ontology objects over object_links (undirected BFS).
+ */
+export async function findOntologyPath(opts: {
+  fromId: string;
+  toId: string;
+  maxDepth?: number;
+  relTypes?: string[];
+}): Promise<{
+  found: boolean;
+  fromId: string;
+  toId: string;
+  hops: number;
+  path: string[];
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}> {
+  const fromId = String(opts.fromId || '').trim();
+  const toId = String(opts.toId || '').trim();
+  const maxDepth = Math.min(Math.max(opts.maxDepth ?? 5, 1), 8);
+  const relTypes =
+    opts.relTypes?.length && opts.relTypes.some(Boolean)
+      ? opts.relTypes.map((r) => String(r).trim()).filter(Boolean)
+      : DEFAULT_REL_TYPES;
+
+  if (!fromId || !toId) {
+    return { found: false, fromId, toId, hops: 0, path: [], nodes: [], edges: [] };
+  }
+  if (fromId === toId) {
+    const obj = await ontology.getObjectById(fromId);
+    if (!obj) {
+      return { found: false, fromId, toId, hops: 0, path: [], nodes: [], edges: [] };
+    }
+    return {
+      found: true,
+      fromId,
+      toId,
+      hops: 0,
+      path: [fromId],
+      nodes: [
+        {
+          id: `object:${obj.id}`,
+          type: obj.type,
+          label: obj.name || obj.type,
+          data: {
+            status: obj.status,
+            props: obj.props,
+            lat: obj.lat,
+            lng: obj.lng,
+          },
+        },
+      ],
+      edges: [],
+    };
+  }
+
+  type ParentEdge = {
+    parentId: string;
+    linkId: string;
+    relType: string;
+    srcId: string;
+    dstId: string;
+  };
+  const parent = new Map<string, ParentEdge>();
+  const visited = new Set<string>([fromId]);
+  let frontier = [fromId];
+  let found = false;
+
+  for (let d = 0; d < maxDepth && frontier.length && !found; d++) {
+    const linkRes = await pool.query(
+      `SELECT l.id, l.src_id, l.dst_id, l.rel_type
+       FROM object_links l
+       JOIN objects s ON s.id = l.src_id AND s.status NOT IN ('archived', 'merged')
+       JOIN objects d ON d.id = l.dst_id AND d.status NOT IN ('archived', 'merged')
+       WHERE (l.valid_to IS NULL OR l.valid_to > NOW())
+         AND l.rel_type = ANY($2::text[])
+         AND (l.src_id = ANY($1::uuid[]) OR l.dst_id = ANY($1::uuid[]))
+       ORDER BY l.created_at DESC
+       LIMIT 2000`,
+      [frontier, relTypes]
+    );
+
+    const next: string[] = [];
+    for (const e of linkRes.rows) {
+      const a = e.src_id as string;
+      const b = e.dst_id as string;
+      const endpoints: Array<{ peer: string; via: string }> = [];
+      if (frontier.includes(a) && !visited.has(b)) endpoints.push({ peer: b, via: a });
+      if (frontier.includes(b) && !visited.has(a)) endpoints.push({ peer: a, via: b });
+
+      for (const { peer, via } of endpoints) {
+        if (visited.has(peer)) continue;
+        visited.add(peer);
+        parent.set(peer, {
+          parentId: via,
+          linkId: String(e.id),
+          relType: String(e.rel_type),
+          srcId: a,
+          dstId: b,
+        });
+        next.push(peer);
+        if (peer === toId) {
+          found = true;
+          break;
+        }
+      }
+      if (found) break;
+    }
+    frontier = next;
+  }
+
+  if (!found || !parent.has(toId)) {
+    return { found: false, fromId, toId, hops: 0, path: [], nodes: [], edges: [] };
+  }
+
+  const pathIds: string[] = [toId];
+  const pathEdgesMeta: ParentEdge[] = [];
+  let cur = toId;
+  while (cur !== fromId) {
+    const pe = parent.get(cur);
+    if (!pe) break;
+    pathEdgesMeta.push(pe);
+    pathIds.push(pe.parentId);
+    cur = pe.parentId;
+  }
+  pathIds.reverse();
+  pathEdgesMeta.reverse();
+
+  const objRes = await pool.query(
+    `SELECT id, type, name, status, props,
+            ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng
+     FROM objects
+     WHERE id = ANY($1::uuid[])`,
+    [pathIds]
+  );
+  const byId = new Map(objRes.rows.map((r: any) => [r.id as string, r]));
+  const nodes: GraphNode[] = pathIds
+    .map((id) => byId.get(id))
+    .filter(Boolean)
+    .map((r: any) => ({
+      id: `object:${r.id}`,
+      type: r.type,
+      label: r.name || r.type,
+      data: {
+        status: r.status,
+        props: r.props,
+        lat: r.lat != null ? Number(r.lat) : null,
+        lng: r.lng != null ? Number(r.lng) : null,
+      },
+    }));
+
+  const edges: GraphEdge[] = pathEdgesMeta.map((pe) => ({
+    id: `olink:${pe.linkId}`,
+    source: `object:${pe.srcId}`,
+    target: `object:${pe.dstId}`,
+    label: pe.relType,
+  }));
+
+  return {
+    found: true,
+    fromId,
+    toId,
+    hops: Math.max(pathIds.length - 1, 0),
+    path: pathIds,
+    nodes,
+    edges,
+  };
 }
 
 export async function buildGraph(

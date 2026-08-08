@@ -26,12 +26,12 @@
       </nav>
       <LanguageSwitch />
       <button
-        class="rail-logout"
+        class="rail-account-btn rail-account-btn--logout"
         type="button"
-        :title="t('app.backGlobe')"
-        @click="handleLogout"
+        :title="t('app.logoutTitle')"
+        @click="logout"
       >
-        ⎋
+        {{ t('app.logout') }}
       </button>
     </aside>
 
@@ -129,9 +129,9 @@ function onNavClick(item: NavItem, navigate: (e?: Event) => void, e: Event) {
   navigate(e);
 }
 
-function handleLogout() {
+function logout() {
   auth.logout();
-  router.push('/globe');
+  router.push('/login');
 }
 </script>
 
@@ -226,18 +226,24 @@ function handleLogout() {
   font-weight: 600;
 }
 
-.rail-logout {
+.rail-account-btn {
   margin-top: 0.4rem;
   border: 1px solid var(--gotham-border);
   background: transparent;
   color: var(--gotham-text-muted);
-  height: 32px;
+  min-height: 28px;
+  padding: 0.25rem 0.2rem;
   cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
 }
 
-.rail-logout:hover {
-  color: var(--gotham-accent);
-  border-color: rgba(212, 160, 23, 0.4);
+.rail-account-btn:hover,
+.rail-account-btn--logout:hover {
+  color: #e07a5f;
+  border-color: rgba(224, 122, 95, 0.45);
 }
 
 .workspace {

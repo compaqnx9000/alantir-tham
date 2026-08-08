@@ -1,11 +1,15 @@
 import { pool } from '../../db';
-import { createTaskFromAlert } from '../tasks/tasks.service';
+import {
+  createTaskFromAlert,
+  findOpenTaskForAlert,
+  updateTask,
+} from '../tasks/tasks.service';
 import { ackAlert } from '../alerts/alerts.service';
 import { ensureAlertEvent } from '../ontology/ontology.service';
 
 export type InvestigationStatus = 'open' | 'closed' | 'archived';
 
-/** Fixed disposition checklist attached to alert-driven tasks. */
+/** @deprecated Prefer sop_templates; kept for reference / fallbacks. */
 export const ALERT_DISPOSITION_SOP = [
   '处置清单 / DISPOSITION SOP',
   '1. 确认告警 Ack',
@@ -20,9 +24,21 @@ export interface InvestigationRow {
   title: string;
   status: InvestigationStatus;
   notes: string;
+  mapState: Record<string, any>;
+  ownerId: string | null;
+  visibility: 'private' | 'shared' | 'org';
+  myRole?: string | null;
   createdAt: string;
   updatedAt: string;
   objectCount?: number;
+}
+
+export interface InvestigationMemberRow {
+  userId: string;
+  username: string;
+  displayName: string;
+  role: 'viewer' | 'editor' | 'owner';
+  createdAt: string;
 }
 
 export interface InvestigationObjectRow {
@@ -42,21 +58,57 @@ function mapInv(row: any): InvestigationRow {
     title: row.title || '',
     status: row.status,
     notes: row.notes || '',
+    mapState:
+      row.map_state && typeof row.map_state === 'object' && !Array.isArray(row.map_state)
+        ? row.map_state
+        : {},
+    ownerId: row.owner_id ?? null,
+    visibility: (row.visibility as InvestigationRow['visibility']) || 'private',
+    myRole: row.my_role ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     objectCount: row.object_count != null ? Number(row.object_count) : undefined,
   };
 }
 
-export async function listInvestigations(limit = 50): Promise<InvestigationRow[]> {
+/** List investigations visible to the user (owner / member / view:all). */
+export async function listInvestigations(
+  limit = 50,
+  opts?: { userId?: string | null; viewAll?: boolean }
+): Promise<InvestigationRow[]> {
   const lim = Math.min(Math.max(limit, 1), 100);
+  if (opts?.viewAll) {
+    const res = await pool.query(
+      `SELECT i.*,
+              (SELECT COUNT(*)::int FROM investigation_objects io WHERE io.investigation_id = i.id) AS object_count,
+              CASE
+                WHEN i.owner_id = $2 THEN 'owner'
+                ELSE COALESCE(m.role, 'owner')
+              END AS my_role
+       FROM investigations i
+       LEFT JOIN investigation_members m
+         ON m.investigation_id = i.id AND m.user_id = $2
+       ORDER BY i.updated_at DESC
+       LIMIT $1`,
+      [lim, opts.userId || null]
+    );
+    return res.rows.map(mapInv);
+  }
+  if (!opts?.userId) return [];
   const res = await pool.query(
     `SELECT i.*,
-            (SELECT COUNT(*)::int FROM investigation_objects io WHERE io.investigation_id = i.id) AS object_count
+            (SELECT COUNT(*)::int FROM investigation_objects io WHERE io.investigation_id = i.id) AS object_count,
+            CASE
+              WHEN i.owner_id = $2 THEN 'owner'
+              ELSE COALESCE(m.role, 'viewer')
+            END AS my_role
      FROM investigations i
+     LEFT JOIN investigation_members m
+       ON m.investigation_id = i.id AND m.user_id = $2
+     WHERE i.owner_id = $2 OR m.user_id IS NOT NULL
      ORDER BY i.updated_at DESC
      LIMIT $1`,
-    [lim]
+    [lim, opts.userId]
   );
   return res.rows.map(mapInv);
 }
@@ -95,21 +147,40 @@ export async function getInvestigation(id: string): Promise<{
 export async function createInvestigation(input: {
   title: string;
   notes?: string;
+  ownerId?: string | null;
+  visibility?: 'private' | 'shared' | 'org';
 }): Promise<InvestigationRow> {
   const title = String(input.title || '').trim();
   if (!title) throw new Error('title is required');
+  const ownerId = input.ownerId || null;
+  const visibility = input.visibility || 'private';
   const res = await pool.query(
-    `INSERT INTO investigations (title, notes)
-     VALUES ($1, $2)
+    `INSERT INTO investigations (title, notes, owner_id, visibility)
+     VALUES ($1, $2, $3, $4)
      RETURNING *`,
-    [title.slice(0, 200), input.notes || '']
+    [title.slice(0, 200), input.notes || '', ownerId, visibility]
   );
-  return mapInv(res.rows[0]);
+  const row = res.rows[0];
+  if (ownerId) {
+    await pool.query(
+      `INSERT INTO investigation_members (investigation_id, user_id, role)
+       VALUES ($1, $2, 'owner')
+       ON CONFLICT (investigation_id, user_id) DO UPDATE SET role = 'owner'`,
+      [row.id, ownerId]
+    );
+  }
+  return { ...mapInv(row), myRole: ownerId ? 'owner' : null };
 }
 
 export async function updateInvestigation(
   id: string,
-  input: Partial<{ title: string; status: InvestigationStatus; notes: string }>
+  input: Partial<{
+    title: string;
+    status: InvestigationStatus;
+    notes: string;
+    mapState: Record<string, any>;
+    visibility: 'private' | 'shared' | 'org';
+  }>
 ): Promise<InvestigationRow | null> {
   const fields: string[] = [];
   const params: any[] = [];
@@ -124,6 +195,14 @@ export async function updateInvestigation(
   if (input.notes != null) {
     params.push(input.notes);
     fields.push(`notes = $${params.length}`);
+  }
+  if (input.mapState != null) {
+    params.push(JSON.stringify(input.mapState || {}));
+    fields.push(`map_state = $${params.length}::jsonb`);
+  }
+  if (input.visibility != null) {
+    params.push(input.visibility);
+    fields.push(`visibility = $${params.length}`);
   }
   if (!fields.length) return (await getInvestigation(id))?.investigation ?? null;
   fields.push(`updated_at = NOW()`);
@@ -173,8 +252,23 @@ export async function deleteInvestigation(id: string): Promise<boolean> {
   return (res.rowCount || 0) > 0;
 }
 
-/** Ensure there is at least one open investigation; return its id. */
-export async function ensureDefaultInvestigation(): Promise<InvestigationRow> {
+/** Ensure there is at least one open investigation for this user. */
+export async function ensureDefaultInvestigation(ownerId?: string | null): Promise<InvestigationRow> {
+  if (ownerId) {
+    const existing = await pool.query(
+      `SELECT i.*
+       FROM investigations i
+       LEFT JOIN investigation_members m
+         ON m.investigation_id = i.id AND m.user_id = $1
+       WHERE i.status = 'open'
+         AND (i.owner_id = $1 OR m.user_id IS NOT NULL)
+       ORDER BY i.updated_at DESC
+       LIMIT 1`,
+      [ownerId]
+    );
+    if (existing.rows[0]) return { ...mapInv(existing.rows[0]), myRole: 'owner' };
+    return createInvestigation({ title: 'Investigation 1', ownerId });
+  }
   const existing = await pool.query(
     `SELECT * FROM investigations WHERE status = 'open' ORDER BY updated_at DESC LIMIT 1`
   );
@@ -182,9 +276,64 @@ export async function ensureDefaultInvestigation(): Promise<InvestigationRow> {
   return createInvestigation({ title: 'Investigation 1' });
 }
 
+export async function listMembers(investigationId: string): Promise<InvestigationMemberRow[]> {
+  const res = await pool.query(
+    `SELECT m.user_id, m.role, m.created_at,
+            u.username, COALESCE(u.display_name, u.username) AS display_name
+     FROM investigation_members m
+     JOIN users u ON u.id = m.user_id
+     WHERE m.investigation_id = $1
+     ORDER BY
+       CASE m.role WHEN 'owner' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END,
+       u.username ASC`,
+    [investigationId]
+  );
+  return res.rows.map((r: any) => ({
+    userId: r.user_id,
+    username: r.username,
+    displayName: r.display_name,
+    role: r.role,
+    createdAt: r.created_at,
+  }));
+}
+
+export async function addMember(
+  investigationId: string,
+  userId: string,
+  role: 'viewer' | 'editor' | 'owner' = 'viewer'
+): Promise<InvestigationMemberRow[]> {
+  if (!userId) throw new Error('userId required');
+  const user = await pool.query(`SELECT id FROM users WHERE id = $1 AND is_active = true`, [userId]);
+  if (!user.rows[0]) throw new Error('User not found');
+  await pool.query(
+    `INSERT INTO investigation_members (investigation_id, user_id, role)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (investigation_id, user_id) DO UPDATE SET role = EXCLUDED.role`,
+    [investigationId, userId, role]
+  );
+  await pool.query(
+    `UPDATE investigations SET visibility = 'shared', updated_at = NOW() WHERE id = $1 AND visibility = 'private'`,
+    [investigationId]
+  );
+  return listMembers(investigationId);
+}
+
+export async function removeMember(investigationId: string, userId: string): Promise<InvestigationMemberRow[]> {
+  const inv = await pool.query(`SELECT owner_id FROM investigations WHERE id = $1`, [investigationId]);
+  if (inv.rows[0]?.owner_id && String(inv.rows[0].owner_id) === String(userId)) {
+    throw new Error('Cannot remove investigation owner');
+  }
+  await pool.query(
+    `DELETE FROM investigation_members WHERE investigation_id = $1 AND user_id = $2`,
+    [investigationId, userId]
+  );
+  return listMembers(investigationId);
+}
+
 /**
  * Closed-loop package from an alert:
- * create disposition task (SOP notes) → open a case → pin area + alert evidence → optional ack.
+ * disposition task (SOP + SLA) → case → pin area/alert evidence → optional ack.
+ * Idempotent: reuses open task / linked investigation when present.
  */
 export async function investigateFromAlert(
   alertId: string,
@@ -200,6 +349,7 @@ export async function investigateFromAlert(
   task: Awaited<ReturnType<typeof createTaskFromAlert>>;
   pinned: string[];
   acked: boolean;
+  reused: boolean;
 }> {
   const alertRes = await pool.query(
     `SELECT a.id, a.status, a.severity, r.name AS rule_name, e.description
@@ -213,24 +363,40 @@ export async function investigateFromAlert(
   if (!alert) throw new Error('Alert not found');
 
   const ruleName = alert.rule_name || 'Alert';
-  const desc = String(alert.description || '').trim();
-  const sopNotes = [desc, '', ALERT_DISPOSITION_SOP].filter(Boolean).join('\n').slice(0, 2000);
+  let reused = false;
 
-  const task = await createTaskFromAlert(alertId, {
-    assignee: opts.assignee || null,
-    notes: sopNotes,
-  });
+  // Prefer existing open task for this alert (closed-loop resume).
+  let task = await findOpenTaskForAlert(alertId);
+  if (task) {
+    reused = true;
+    if (opts.assignee && opts.assignee !== task.assignee) {
+      task = (await updateTask(task.id, { assignee: opts.assignee })) || task;
+    }
+  } else {
+    task = await createTaskFromAlert(alertId, {
+      assignee: opts.assignee || null,
+    });
+  }
 
   let investigation: InvestigationRow | null = null;
   if (opts.investigationId) {
     const existing = await getInvestigation(opts.investigationId);
     investigation = existing?.investigation ?? null;
   }
+  if (!investigation && task.investigationId) {
+    const existing = await getInvestigation(task.investigationId);
+    investigation = existing?.investigation ?? null;
+  }
   if (!investigation) {
     investigation = await createInvestigation({
       title: `[L${alert.severity}] ${ruleName}`.slice(0, 200),
       notes: `Opened from alert ${alertId}`,
+      ownerId: opts.userId || opts.assignee || null,
     });
+  }
+
+  if (task.investigationId !== investigation.id) {
+    task = (await updateTask(task.id, { investigationId: investigation.id })) || task;
   }
 
   const pinned: string[] = [];
@@ -246,7 +412,7 @@ export async function investigateFromAlert(
     alertObjectId = await ensureAlertEvent({
       id: alertId,
       title: task.title,
-      description: desc || sopNotes,
+      description: String(alert.description || '').trim() || task.notes,
       severity: Number(alert.severity) || undefined,
     });
   } catch (err: any) {
@@ -269,7 +435,6 @@ export async function investigateFromAlert(
         await ackAlert(alertId, userId);
         acked = true;
       } else {
-        // Ack without user FK when anonymous / auth gate off
         await pool.query(
           `UPDATE alerts SET status = 'ack', acked_at = NOW() WHERE id = $1 AND status = 'new'`,
           [alertId]
@@ -290,5 +455,6 @@ export async function investigateFromAlert(
     task,
     pinned,
     acked,
+    reused,
   };
 }

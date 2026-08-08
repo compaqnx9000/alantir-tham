@@ -19,12 +19,24 @@
         </header>
 
         <div class="brief-body">
-          <div v-if="loading" class="muted">{{ t('briefing.loading') }}</div>
+          <div v-if="loading" class="muted">{{ loadingHint || t('briefing.loading') }}</div>
           <div v-else-if="error" class="muted err">{{ error }}</div>
-          <pre v-else class="preview gotham-mono">{{ markdown }}</pre>
+          <template v-else>
+            <p v-if="aiStatus" class="ai-status" :class="{ warn: aiDegraded }">{{ aiStatus }}</p>
+            <pre class="preview gotham-mono">{{ markdown }}</pre>
+          </template>
         </div>
 
         <footer class="brief-foot">
+          <button
+            type="button"
+            class="ghost accent"
+            :disabled="loading || !investigation.active?.id"
+            :title="t('briefing.aiHint')"
+            @click="rebuild({ withAi: true })"
+          >
+            {{ t('briefing.aiRegen') }}
+          </button>
           <button type="button" class="ghost" :disabled="loading || !markdown" @click="printBrief">
             {{ t('briefing.print') }}
           </button>
@@ -48,7 +60,9 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/composables/useI18n';
 import { useInvestigationStore } from '@/stores/investigation';
 import { useAuthStore } from '@/stores/auth';
+import { analyzeInvestigation } from '@/api/ai';
 import { getAlertsForObject } from '@/api/alerts';
+import { findNearbyByObjectId } from '@/api/objects';
 import { listTasks } from '@/api/tasks';
 import type { Alert } from '@/types/alert';
 import type { Task } from '@/api/tasks';
@@ -56,7 +70,9 @@ import {
   briefingFilename,
   buildBriefingHtml,
   buildBriefingMarkdown,
+  buildInvestigationAiContext,
   type BriefingLabels,
+  type BriefingNearbyItem,
 } from '@/utils/buildBriefing';
 import { downloadText } from '@/utils/downloadText';
 
@@ -68,11 +84,14 @@ const investigation = useInvestigationStore();
 const auth = useAuthStore();
 
 const loading = ref(false);
+const loadingHint = ref('');
 const error = ref('');
 const markdown = ref('');
 const html = ref('');
 const shareUrl = ref('');
 const copied = ref(false);
+const aiStatus = ref('');
+const aiDegraded = ref(false);
 
 const caseTitle = computed(() => investigation.active?.title || '—');
 
@@ -86,7 +105,9 @@ function labels(): BriefingLabels {
     title: t('briefing.fieldTitle'),
     status: t('briefing.fieldStatus'),
     notes: t('briefing.fieldNotes'),
+    aiSection: t('briefing.aiSection'),
     pinsSection: t('briefing.pinsSection'),
+    nearbySection: t('briefing.nearbySection'),
     alertsSection: t('briefing.alertsSection'),
     tasksSection: t('briefing.tasksSection'),
     none: t('briefing.none'),
@@ -174,7 +195,50 @@ async function loadCaseScopedEvidence(pinnedIds: string[]): Promise<{
   return { alerts, tasks };
 }
 
-async function rebuild() {
+/** Nearby peers around pinned objects with coordinates. */
+async function loadNearbyAroundPins(
+  pins: { objectId: string; objectName: string | null; lat: number | null; lng: number | null }[]
+): Promise<BriefingNearbyItem[]> {
+  const withGeom = pins
+    .filter((p) => p.lat != null && p.lng != null)
+    .slice(0, 8);
+  if (!withGeom.length) return [];
+
+  const pinIds = new Set(pins.map((p) => p.objectId));
+  const parts = await Promise.all(
+    withGeom.map((p) =>
+      findNearbyByObjectId(p.objectId, { radius: 12000, limit: 8 })
+        .then((r) => ({ pin: p, rows: r.data?.data || [] }))
+        .catch(() => ({ pin: p, rows: [] as any[] }))
+    )
+  );
+
+  const byId = new Map<string, BriefingNearbyItem>();
+  for (const { pin, rows } of parts) {
+    const pinName = pin.objectName || pin.objectId.slice(0, 8);
+    for (const row of rows) {
+      if (!row?.id || pinIds.has(row.id)) continue;
+      const dist = Number(row.distanceMeters);
+      const prev = byId.get(row.id);
+      if (prev && prev.distanceMeters <= dist) continue;
+      byId.set(row.id, {
+        id: row.id,
+        name: row.name || row.id.slice(0, 8),
+        type: row.type || 'unknown',
+        distanceMeters: Number.isFinite(dist) ? dist : 0,
+        nearPinName: pinName,
+        lat: row.lat,
+        lng: row.lng,
+      });
+    }
+  }
+
+  return [...byId.values()]
+    .sort((a, b) => a.distanceMeters - b.distanceMeters)
+    .slice(0, 28);
+}
+
+async function rebuild(opts?: { withAi?: boolean }) {
   const inv = investigation.active;
   if (!inv?.id) {
     error.value = t('briefing.noCase');
@@ -184,20 +248,60 @@ async function rebuild() {
     return;
   }
   loading.value = true;
+  loadingHint.value = t('briefing.loadingContext');
   error.value = '';
   copied.value = false;
+  aiStatus.value = '';
+  aiDegraded.value = false;
   try {
     if (!investigation.objects.length) {
       await investigation.refresh();
     }
-    const pinnedIds = investigation.objects.map((o) => o.objectId);
-    const { alerts, tasks } = await loadCaseScopedEvidence(pinnedIds);
+    const objects = investigation.objects;
+    const pinnedIds = objects.map((o) => o.objectId);
+
+    loadingHint.value = t('briefing.loadingEvidence');
+    const [{ alerts, tasks }, nearby] = await Promise.all([
+      loadCaseScopedEvidence(pinnedIds),
+      loadNearbyAroundPins(objects),
+    ]);
+
     shareUrl.value = buildShareUrl(inv.id);
+
+    let aiNarrative = '';
+    if (opts?.withAi !== false) {
+      loadingHint.value = t('briefing.loadingAi');
+      try {
+        const ctx = buildInvestigationAiContext({
+          investigation: inv,
+          objects,
+          nearby,
+          alerts,
+          tasks,
+        });
+        const res = await analyzeInvestigation(ctx);
+        aiNarrative = String(res.data?.result || '').trim();
+        if (aiNarrative) {
+          aiStatus.value = t('briefing.aiOk');
+          aiDegraded.value = false;
+        } else {
+          aiStatus.value = t('briefing.aiEmpty');
+          aiDegraded.value = true;
+        }
+      } catch (e: any) {
+        aiStatus.value =
+          e?.response?.data?.message || e?.message || t('briefing.aiFail');
+        aiDegraded.value = true;
+      }
+    }
+
     const input = {
       investigation: inv,
-      objects: investigation.objects,
+      objects,
       alerts,
       tasks,
+      nearby,
+      aiNarrative: aiNarrative || undefined,
       shareUrl: shareUrl.value,
       operator: auth.user?.displayName || auth.user?.username || undefined,
       typeLabel,
@@ -213,6 +317,7 @@ async function rebuild() {
     html.value = '';
   } finally {
     loading.value = false;
+    loadingHint.value = '';
   }
 }
 
@@ -270,7 +375,7 @@ async function copyLink() {
 watch(
   () => props.open,
   (on) => {
-    if (on) void rebuild();
+    if (on) void rebuild({ withAi: true });
   }
 );
 </script>
@@ -347,6 +452,17 @@ watch(
   color: #c45c4a;
 }
 
+.ai-status {
+  margin: 0 0 0.55rem;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: #00ff9d;
+}
+
+.ai-status.warn {
+  color: #d4a017;
+}
+
 .preview {
   margin: 0;
   white-space: pre-wrap;
@@ -385,6 +501,11 @@ watch(
 .ghost.primary {
   color: #00ff9d;
   border-color: rgba(0, 255, 157, 0.45);
+}
+
+.ghost.accent {
+  color: #67e8f9;
+  border-color: rgba(103, 232, 249, 0.4);
 }
 
 .ghost:disabled {

@@ -27,6 +27,20 @@
           {{ relLabel(rel) }}
         </button>
       </div>
+      <span class="gotham-label">{{ t('graph.depth') }}</span>
+      <div class="tabs">
+        <button
+          v-for="d in [1, 2, 3]"
+          :key="d"
+          type="button"
+          class="tab"
+          :class="{ active: graphDepth === d }"
+          :disabled="!queryObjectId && !store.centerId"
+          @click="setDepth(d)"
+        >
+          {{ d }}
+        </button>
+      </div>
       <button type="button" class="reload" @click="load">{{ t('graph.reload') }}</button>
     </template>
 
@@ -113,8 +127,25 @@
           >
             {{ isSelectedCenter ? t('graph.clearCenter') : t('graph.setCenter') }}
           </button>
+          <button
+            type="button"
+            class="act path"
+            :disabled="!canSetPathEnd"
+            @click="setPathEnd"
+          >
+            {{ t('graph.setPathEnd') }}
+          </button>
+          <button
+            type="button"
+            class="act path"
+            :disabled="!canFindPath || pathBusy"
+            @click="runPathFind"
+          >
+            {{ pathBusy ? t('graph.pathFinding') : t('graph.findPath') }}
+          </button>
         </div>
         <p v-if="actionMsg" class="action-msg" :class="{ err: actionErr }">{{ actionMsg }}</p>
+        <p v-if="pathBanner" class="action-msg">{{ pathBanner }}</p>
 
         <div class="sec" v-if="linkRows.length">
           <div class="sec-label">{{ t('graph.neighbors') }}</div>
@@ -152,6 +183,7 @@ import { DEFAULT_GRAPH_REL_TYPES, GRAPH_REL_CHIP_TYPES, useGraphStore } from '@/
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useInvestigationStore } from '@/stores/investigation';
 import type { GraphSource } from '@/api/graph';
+import { getGraphPath } from '@/api/graph';
 import type { ObjectLink, OntologyObject, ObservationRow } from '@/api/objects';
 import { useI18n } from '@/composables/useI18n';
 import WorkspacePage from '@/components/WorkspacePage.vue';
@@ -169,6 +201,11 @@ const error = ref('');
 const pinBusy = ref(false);
 const actionMsg = ref('');
 const actionErr = ref(false);
+const graphDepth = ref(1);
+const pathEndId = ref<string | null>(null);
+const pathEndLabel = ref('');
+const pathBusy = ref(false);
+const pathBanner = ref('');
 let cyInstance: cytoscape.Core | null = null;
 
 const sources: GraphSource[] = ['ontology', 'legacy', 'all'];
@@ -495,7 +532,7 @@ async function load() {
     await store.fetchGraph(store.source, {
       center: queryObjectId.value,
       relTypes: [...store.relTypes],
-      depth: 1,
+      depth: center ? graphDepth.value : undefined,
       limit: queryObjectId.value ? 150 : undefined,
     });
   } catch (err: any) {
@@ -503,6 +540,71 @@ async function load() {
     return;
   }
   renderCy();
+}
+
+async function setDepth(d: number) {
+  graphDepth.value = Math.min(Math.max(d, 1), 3);
+  if (queryObjectId.value || store.centerId) {
+    await load();
+  }
+}
+
+const canSetPathEnd = computed(() => {
+  if (!isOntologySelected.value || !selected.value?.id) return false;
+  const center = store.centerId || queryObjectId.value;
+  return Boolean(center && selected.value.id !== center);
+});
+
+const canFindPath = computed(() => {
+  const from = store.centerId || queryObjectId.value;
+  return Boolean(from && pathEndId.value && pathEndId.value !== from);
+});
+
+function setPathEnd() {
+  if (!selected.value?.id) return;
+  pathEndId.value = selected.value.id;
+  pathEndLabel.value = selected.value.label || selected.value.id.slice(0, 8);
+  pathBanner.value = t('graph.pathEndSet').replace('{name}', pathEndLabel.value);
+  actionErr.value = false;
+}
+
+async function runPathFind() {
+  const from = store.centerId || queryObjectId.value;
+  if (!from || !pathEndId.value || pathBusy.value) return;
+  pathBusy.value = true;
+  pathBanner.value = '';
+  try {
+    const { data } = await getGraphPath({
+      from,
+      to: pathEndId.value,
+      maxDepth: Math.max(graphDepth.value + 2, 5),
+      relTypes: [...store.relTypes],
+    });
+    if (!data.found) {
+      pathBanner.value = t('graph.pathNotFound');
+      return;
+    }
+    pathBanner.value = t('graph.pathFound').replace('{n}', String(data.hops));
+    // Overlay path subgraph into the current view.
+    store.graph = {
+      nodes: data.nodes,
+      edges: data.edges,
+      centerId: from,
+    };
+    renderCy();
+    if (cyInstance && data.path.length) {
+      const ids = data.path.map((id) => `object:${id}`);
+      const eles = cyInstance.nodes().filter((n) => ids.includes(n.id()));
+      if (eles.length) {
+        cyInstance.animate({ fit: { eles, padding: 80 }, duration: 400 });
+        eles.addClass('path-hop');
+      }
+    }
+  } catch (err: any) {
+    pathBanner.value = err?.response?.data?.message || err?.message || t('graph.pathFailed');
+  } finally {
+    pathBusy.value = false;
+  }
 }
 
 function renderCy() {
@@ -565,6 +667,14 @@ function renderCy() {
         },
       },
       {
+        selector: 'node.path-hop',
+        style: {
+          'border-width': 3,
+          'border-color': '#e8c84a',
+          'background-color': '#c4a35a',
+        },
+      },
+      {
         selector: 'edge',
         style: {
           width: 1.5,
@@ -621,6 +731,17 @@ watch(
   () => {
     void load();
   }
+);
+
+watch(
+  () => route.query.depth,
+  (raw) => {
+    const n = typeof raw === 'string' ? Number(raw) : NaN;
+    if (Number.isFinite(n) && n >= 1 && n <= 3) {
+      graphDepth.value = Math.floor(n);
+    }
+  },
+  { immediate: true }
 );
 
 onMounted(() => {

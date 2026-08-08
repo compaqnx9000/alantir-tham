@@ -8,6 +8,26 @@ export function ask(question: string, opts?: { objectId?: string }) {
   });
 }
 
-export function analyze(type: string, question = '') {
-  return client.post<AnalyzeResult>('/ai/analyze', { type, question });
+export function analyze(
+  type: string,
+  question = '',
+  opts?: { context?: Record<string, any>; timeoutMs?: number }
+) {
+  return client.post<AnalyzeResult>(
+    '/ai/analyze',
+    {
+      type,
+      question,
+      context: opts?.context,
+    },
+    { timeout: opts?.timeoutMs ?? (opts?.context ? 90_000 : 30_000) }
+  );
+}
+
+/** Investigation-scoped AI ops briefing from pins + nearby + alerts. */
+export function analyzeInvestigation(
+  context: Record<string, any>,
+  question = ''
+) {
+  return analyze('investigation', question, { context, timeoutMs: 90_000 });
 }

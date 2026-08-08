@@ -12,6 +12,11 @@
           <span class="sev gotham-mono">L{{ item.severity }}</span>
         </div>
         <strong>{{ item.rule_name || t('alertToast.unnamed') }}</strong>
+        <span
+          v-if="toastSla(item)"
+          class="sla-chip"
+          :class="alertSlaState(item)"
+        >{{ toastSla(item) }}</span>
         <p class="desc">{{ item.description }}</p>
         <time class="gotham-mono">{{ fmt(item.created_at) }}</time>
       </div>
@@ -61,6 +66,8 @@ import { useAlertsStore } from '@/stores/alerts';
 import { useAuthStore } from '@/stores/auth';
 import { useAreasStore } from '@/stores/areas';
 import { useInvestigationStore } from '@/stores/investigation';
+import { useTasksUiStore } from '@/stores/tasksUi';
+import { useMissionClockStore } from '@/stores/missionClock';
 import { createTaskFromAlert } from '@/api/tasks';
 import type { Alert } from '@/types/alert';
 import {
@@ -69,17 +76,20 @@ import {
   locateAlert,
   openAlertNear,
 } from '@/utils/alertActions';
+import { alertSlaState, alertResolveDueAt, formatSlaBadgeLabel } from '@/utils/sla';
 
 const MAX = 4;
 const AUTO_MS = 28000;
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 const ws = useWebSocket();
 const alerts = useAlertsStore();
 const auth = useAuthStore();
 const areas = useAreasStore();
 const investigation = useInvestigationStore();
+const tasksUi = useTasksUiStore();
+const mission = useMissionClockStore();
 
 const items = ref<Alert[]>([]);
 const taskingId = ref('');
@@ -93,6 +103,11 @@ function fmt(iso: string) {
   } catch {
     return iso;
   }
+}
+
+function toastSla(a: Alert) {
+  void locale.value;
+  return formatSlaBadgeLabel(alertSlaState(a), alertResolveDueAt(a), t);
 }
 
 function ensureGlobe() {
@@ -116,6 +131,7 @@ function dismiss(id: string) {
 
 function push(alert: Alert) {
   if (!alert?.id) return;
+  if (mission.isScrubbing) return;
   dismiss(alert.id);
   items.value.unshift(alert);
   if (items.value.length > MAX) {
@@ -161,7 +177,9 @@ async function ack(a: Alert) {
 async function makeTask(a: Alert) {
   taskingId.value = a.id;
   try {
-    await createTaskFromAlert(a.id, { assignee: auth.user?.id || undefined });
+    const res = await createTaskFromAlert(a.id, { assignee: auth.user?.id || undefined });
+    tasksUi.openPanel(res.data?.data?.id);
+    void tasksUi.refresh();
     dismiss(a.id);
   } catch {
     // leave toast for retry
@@ -179,6 +197,8 @@ async function investigate(a: Alert) {
       ack: true,
     });
     if (data) {
+      tasksUi.openPanel(data.task.id);
+      void tasksUi.refresh();
       await locateAlert(a, { areas: areas.areas, ensureGlobe });
       dismiss(a.id);
     }
@@ -196,6 +216,15 @@ watch(
       const a = msg.payload as Alert;
       alerts.addAlert(a);
       push(a);
+    }
+  }
+);
+
+watch(
+  () => mission.mode,
+  (mode) => {
+    if (mode === 'scrub') {
+      for (const id of [...items.value.map((x) => x.id)]) dismiss(id);
     }
   }
 );
@@ -273,6 +302,20 @@ onUnmounted(() => {
   font-size: 13px;
   font-weight: 600;
 }
+
+.sla-chip {
+  display: inline-block;
+  margin-top: 0.2rem;
+  font-size: 10px;
+  padding: 0.08rem 0.3rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #8b8790;
+}
+
+.sla-chip.ok { color: #00ff9d; border-color: rgba(0, 255, 157, 0.35); }
+.sla-chip.soon { color: #e8c84a; border-color: rgba(232, 200, 74, 0.4); }
+.sla-chip.overdue { color: #e07a5f; border-color: rgba(224, 122, 95, 0.45); }
+.sla-chip.acked { color: #5ec8c8; border-color: rgba(94, 200, 200, 0.35); }
 
 .desc {
   margin: 0.25rem 0;

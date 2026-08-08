@@ -111,6 +111,7 @@ export interface SnapshotPosition {
   type: string;
   name: string;
   mmsi: string | null;
+  icao24?: string | null;
   lat: number;
   lng: number;
   observedAt: string;
@@ -123,6 +124,14 @@ export interface SnapshotPosition {
   imo: string;
   destination: string;
   draught: number | null;
+  baroAltitudeM?: number | null;
+  geoAltitudeM?: number | null;
+  onGround?: boolean;
+  velocityMs?: number | null;
+  trueTrack?: number | null;
+  verticalRateMs?: number | null;
+  squawk?: string;
+  originCountry?: string;
   props: Record<string, any>;
 }
 
@@ -394,4 +403,25 @@ export function seedObjectLinksBatch(ids: string[], limit = 20) {
       results: { id: string; created: number; type: string }[];
     };
   }>('/objects/seed-links', { ids, limit });
+}
+
+/** Create one manual edge (related | near | associated | same_as). */
+export function createObjectLink(body: {
+  srcId: string;
+  dstId: string;
+  relType?: string;
+  confidence?: number;
+}) {
+  return client.post<{
+    ok: boolean;
+    data: { srcId: string; dstId: string; relType: string; created: boolean };
+  }>('/objects/links', body);
+}
+
+/** Pairwise links among a selection (Object Explorer batch). */
+export function linkObjectsAmong(ids: string[], relType = 'related') {
+  return client.post<{
+    ok: boolean;
+    data: { created: number; attempted: number; relType: string; skipped: number };
+  }>('/objects/links/batch', { ids, relType });
 }

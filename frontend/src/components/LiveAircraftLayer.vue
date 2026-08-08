@@ -13,7 +13,13 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import * as Cesium from 'cesium';
 import { useOverlaysStore, aircraftAltitudeKey } from '@/stores/overlays';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
-import { ensureAircraftObject, ensureAircraftBatch, searchObjects } from '@/api/objects';
+import { useMissionClockStore } from '@/stores/missionClock';
+import {
+  ensureAircraftObject,
+  ensureAircraftBatch,
+  getObjectSnapshot,
+  searchObjects,
+} from '@/api/objects';
 import type { OntologyObject } from '@/api/objects';
 import type { LiveAircraftFeature } from '@/types/liveAircraft';
 import { isViewerAlive } from '@/utils/cesium';
@@ -39,6 +45,7 @@ const props = defineProps<{ viewer: any }>();
 const C = Cesium as any;
 const overlays = useOverlaysStore();
 const selectedObject = useSelectedObjectStore();
+const mission = useMissionClockStore();
 
 const selected = ref<LiveAircraftFeature | null>(null);
 
@@ -107,6 +114,9 @@ let cullCursor = 0;
 let cullAllQueued = false;
 /** Avoid overlapping ontology batch writes. */
 let persistBusy = false;
+let scrubTimer: number | undefined;
+let scrubGen = 0;
+let appliedMode: 'live' | 'scrub' | null = null;
 
 function toUpsertPayload(a: LiveAircraftFeature) {
   return {
@@ -147,7 +157,9 @@ async function persistAircraftToOntology(
   let total = 0;
   try {
     if (!opts?.full) {
-      const res = await ensureAircraftBatch(slice.map(toUpsertPayload), 150);
+      const res = await ensureAircraftBatch(slice.map(toUpsertPayload), 150, {
+        writeObservation: true,
+      });
       total = res.data?.count ?? 0;
       if (total > 0) console.log(`[aircraft] persisted ${total} to ontology`);
       return total;
@@ -156,7 +168,9 @@ async function persistAircraftToOntology(
     const chunkSize = 200;
     for (let i = 0; i < slice.length; i += chunkSize) {
       const chunk = slice.slice(i, i + chunkSize);
-      const res = await ensureAircraftBatch(chunk.map(toUpsertPayload), chunk.length);
+      const res = await ensureAircraftBatch(chunk.map(toUpsertPayload), chunk.length, {
+        writeObservation: true,
+      });
       total += res.data?.count ?? 0;
       overlays.setAircraftGlobalStatus(
         tPersistProgress(total, slice.length)
@@ -716,6 +730,7 @@ async function tickFetch() {
 }
 
 async function runGlobalFetch() {
+  if (mission.isScrubbing) return;
   if (!overlays.enabled.aircraft) {
     overlays.setEnabled('aircraft', true);
   }
@@ -834,22 +849,99 @@ function unbindHandler() {
   handler = null;
 }
 
+async function loadSnapshot(asOf: string) {
+  const myGen = ++scrubGen;
+  try {
+    const res = await getObjectSnapshot({ asOf, type: 'aircraft', limit: 800 });
+    if (myGen !== scrubGen) return;
+    if (!overlays.enabled.aircraft || mission.isLive) return;
+    clearGraphics();
+    ensureCollection();
+    const positions = res.data?.data?.positions || [];
+    const list: LiveAircraftFeature[] = [];
+    for (const p of positions) {
+      const icao24 = String(p.icao24 || p.props?.icao24 || '')
+        .trim()
+        .toLowerCase();
+      if (!icao24) continue;
+      const callsign = String(p.callSign || p.props?.callsign || p.name || '').trim();
+      list.push({
+        icao24,
+        callsign,
+        originCountry: String(p.originCountry || p.props?.originCountry || ''),
+        lat: p.lat,
+        lng: p.lng,
+        baroAltitudeM: p.baroAltitudeM ?? p.props?.baroAltitudeM ?? null,
+        geoAltitudeM: p.geoAltitudeM ?? p.props?.geoAltitudeM ?? null,
+        onGround: Boolean(p.onGround ?? p.props?.onGround),
+        velocityMs: p.velocityMs ?? p.props?.velocityMs ?? null,
+        trueTrack: p.trueTrack ?? p.heading ?? p.props?.trueTrack ?? null,
+        verticalRateMs: p.verticalRateMs ?? p.props?.verticalRateMs ?? null,
+        squawk: String(p.squawk || p.props?.squawk || ''),
+        lastContact: null,
+        updatedAt: p.observedAt,
+      });
+    }
+    applyBatch(list, { replace: true });
+  } catch (err) {
+    console.warn('[aircraft] snapshot failed', err);
+  }
+}
+
+function scheduleSnapshot() {
+  if (scrubTimer != null) window.clearTimeout(scrubTimer);
+  scrubTimer = window.setTimeout(() => {
+    scrubTimer = undefined;
+    if (!overlays.enabled.aircraft || mission.isLive) return;
+    void loadSnapshot(mission.asOfIso);
+  }, 280);
+}
+
 async function syncLayer(on: boolean) {
-  wantLive = on;
-  stopPoll();
-  fetchGen += 1;
-  globalGen += 1;
   if (!on) {
+    wantLive = false;
+    appliedMode = null;
+    stopPoll();
     stopCull();
+    fetchGen += 1;
+    globalGen += 1;
     lastBatch = [];
     lastFetchAt = 0;
     backoffMs = 0;
     clearGraphics();
     return;
   }
+
+  ensureCollection();
   bindCamera();
-  void seedFromOntology();
-  await tickFetch();
+
+  const nextMode = mission.isLive ? 'live' : 'scrub';
+  const modeChanged = appliedMode !== nextMode;
+
+  if (nextMode === 'live') {
+    wantLive = true;
+    if (modeChanged) {
+      stopPoll();
+      fetchGen += 1;
+      clearGraphics();
+      ensureCollection();
+      void seedFromOntology();
+      await tickFetch();
+    } else if (!pollTimer) {
+      await tickFetch();
+    }
+    appliedMode = 'live';
+    return;
+  }
+
+  // Scrub: freeze OpenSky, show ontology observations ≤ asOf.
+  wantLive = false;
+  stopPoll();
+  fetchGen += 1;
+  globalGen += 1;
+  if (modeChanged) clearGraphics();
+  appliedMode = 'scrub';
+  scheduleSnapshot();
 }
 
 watch(
@@ -871,7 +963,24 @@ watch(
   () => overlays.aircraftGlobalFetchSeq,
   (seq, prev) => {
     if (!seq || seq === prev) return;
+    if (mission.isScrubbing) return;
     void runGlobalFetch();
+  }
+);
+
+watch(
+  () => mission.mode,
+  () => {
+    if (!overlays.enabled.aircraft) return;
+    void syncLayer(true);
+  }
+);
+
+watch(
+  () => mission.missionTimeMs,
+  () => {
+    if (!overlays.enabled.aircraft || mission.isLive) return;
+    scheduleSnapshot();
   }
 );
 
@@ -891,6 +1000,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   wantLive = false;
+  if (scrubTimer != null) window.clearTimeout(scrubTimer);
   stopPoll();
   stopCull();
   unbindCamera();

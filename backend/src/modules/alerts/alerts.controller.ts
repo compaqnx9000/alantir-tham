@@ -1,7 +1,9 @@
 import { Request, Response, Router } from 'express';
 import * as alertService from './alerts.service';
+import { requireAuth } from '../../middleware/auth.middleware';
 
 const router = Router();
+router.use(requireAuth);
 
 router.get('/', async (req: Request, res: Response) => {
   try {

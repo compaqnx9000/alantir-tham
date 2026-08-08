@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 
-export type RightDockPanelId = 'object' | 'intel';
+export type RightDockPanelId = 'object' | 'intel' | 'links';
 
 type DockEntry = {
   open: boolean;
@@ -24,11 +24,13 @@ type FloatGroup = {
 const DEFAULT_TITLES: Record<RightDockPanelId, string> = {
   object: '对象',
   intel: 'INTEL',
+  links: '关联',
 };
 
 const DEFAULT_FLOAT: Record<RightDockPanelId, FloatRect> = {
   object: { x: 24, y: 72, w: 400, h: 640 },
   intel: { x: 48, y: 48, w: 500, h: 720 },
+  links: { x: 72, y: 96, w: 440, h: 680 },
 };
 
 function overlapRatio(a: FloatRect, b: FloatRect) {
@@ -48,6 +50,7 @@ export const useRightDockStore = defineStore('rightDock', () => {
   const entries = ref<Record<RightDockPanelId, DockEntry>>({
     object: { open: false, docked: true, title: DEFAULT_TITLES.object },
     intel: { open: false, docked: true, title: DEFAULT_TITLES.intel },
+    links: { open: false, docked: true, title: DEFAULT_TITLES.links },
   });
   const activeId = ref<RightDockPanelId | null>(null);
   /** CSS px width of the docked panel content (excludes vertical tab strip). */
@@ -59,6 +62,7 @@ export const useRightDockStore = defineStore('rightDock', () => {
   const floatRect = ref<Record<RightDockPanelId, FloatRect>>({
     object: { ...DEFAULT_FLOAT.object },
     intel: { ...DEFAULT_FLOAT.intel },
+    links: { ...DEFAULT_FLOAT.links },
   });
 
   /** Merged floating tabbed window (VS-style). */

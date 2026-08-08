@@ -16,3 +16,11 @@ __pycache__/
 *.pem
 backend/.env
 ai-service/.env
+
+# Local Aliyun deploy helpers (contain host credentials — do not commit)
+scripts/_deploy_*_aliyun*.py
+scripts/_deploy_alantir_update.py
+scripts/_fix_opensky_nginx.py
+scripts/_install_pg_postgis_aliyun.py
+scripts/_migrate_aliyun.py
+scripts/_verify_pg_aliyun*.py
