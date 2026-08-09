@@ -1,21 +1,71 @@
 <template>
-  <aside
+  <div
     v-if="investigation.open"
-    v-draggable-panel
-    class="inv-drawer"
-    role="dialog"
-    :aria-label="t('investigation.title')"
+    class="inv-shell"
+    :class="{
+      'inv-shell--docked': isDocked,
+      'inv-shell--float': isSoloFloating,
+      'inv-shell--grouped': inGroup,
+      'inv-shell--merge-hint': isMergeHint,
+      'inv-shell--hidden':
+        (isDocked && !isActiveTab) || (inGroup && !isGroupActive),
+    }"
   >
-    <header class="inv-head">
-      <div class="inv-title">
-        <span class="gotham-label">{{ t('investigation.title') }}</span>
-        <strong>{{ displayTitle(investigation.active?.title) }}</strong>
+    <aside
+      ref="panelRef"
+      class="inv-panel"
+      role="dialog"
+      :aria-label="t('investigation.title')"
+      :class="{ dragging, resizing, docked: isDocked, grouped: inGroup }"
+      :style="panelStyle"
+    >
+    <header v-if="!inGroup" class="inv-chrome">
+      <span class="chrome-title gotham-mono">
+        • {{ t('investigation.title') }} — {{ displayTitle(investigation.active?.title) }}
+      </span>
+      <span
+        class="vs-grip"
+        role="separator"
+        :aria-label="t('dock.dragUndock')"
+        :title="t('dock.dragUndock')"
+        @mousedown.prevent="onGripDown"
+      />
+      <div class="chrome-actions" data-no-drag>
+        <button
+          type="button"
+          class="chrome-icon-btn"
+          :class="{ pinned: isDocked }"
+          :title="isDocked ? t('dock.undock') : t('dock.dock')"
+          :aria-label="isDocked ? t('dock.undock') : t('dock.dock')"
+          @mousedown.stop
+          @click.stop="toggleDock"
+        >
+          <svg class="chrome-ico pin-ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M6.2 1.75h3.6c.35 0 .65.3.65.65v1.7h1.55c.3 0 .55.25.55.55v1.1H3.45v-1.1c0-.3.25-.55.55-.55H5.55v-1.7c0-.35.3-.65.65-.65zM7.35 6.9h1.3V14.1h-1.3V6.9z"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="chrome-icon-btn"
+          :title="t('investigation.close')"
+          :aria-label="t('investigation.close')"
+          @mousedown.stop
+          @click.stop="investigation.open = false"
+        >
+          <svg class="chrome-ico" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M3.2 3.2c.3-.3.8-.3 1.1 0L8 6.9l3.7-3.7c.3-.3.8-.3 1.1 0 .3.3.3.8 0 1.1L9.1 8l3.7 3.7c.3.3.3.8 0 1.1-.3.3-.8.3-1.1 0L8 9.1l-3.7 3.7c-.3.3-.8.3-1.1 0-.3-.3-.3-.8 0-1.1L6.9 8 3.2 4.3c-.3-.3-.3-.8 0-1.1z"
+            />
+          </svg>
+        </button>
       </div>
-      <button type="button" class="close" :title="t('investigation.close')" @click="investigation.open = false">
-        ✕
-      </button>
     </header>
 
+    <div class="inv-scroll">
     <div class="inv-switch" v-if="investigation.list.length">
       <label class="gotham-label" for="inv-select">{{ t('investigation.switch') }}</label>
       <select
@@ -94,6 +144,43 @@
       <p v-if="shareMsg" class="share-msg" :class="{ err: shareErr }">{{ shareMsg }}</p>
     </div>
 
+    <div v-if="investigation.active?.id" class="inv-activity">
+      <div class="share-head">
+        <span class="gotham-label">{{ t('activity.title') }}</span>
+        <button type="button" class="ghost tiny" :disabled="activityBusy" @click="loadActivity">
+          {{ t('investigation.refresh') }}
+        </button>
+      </div>
+      <ul v-if="activity.length" class="activity-list">
+        <li v-for="a in activity" :key="a.id">
+          <div class="a-top">
+            <span class="a-kind gotham-mono">{{ a.kind }}</span>
+            <span class="a-who">{{ a.actorUsername || '—' }}</span>
+            <time class="a-time gotham-mono">{{ fmtActivityTime(a.createdAt) }}</time>
+          </div>
+          <div class="a-body">{{ a.body }}</div>
+        </li>
+      </ul>
+      <p v-else class="activity-empty">{{ t('activity.empty') }}</p>
+      <div class="activity-compose">
+        <textarea
+          v-model="activityDraft"
+          rows="2"
+          :placeholder="t('activity.placeholder')"
+          :disabled="activityBusy"
+        />
+        <button
+          type="button"
+          class="notes-save"
+          :disabled="!activityDraft.trim() || activityBusy"
+          @click="postComment"
+        >
+          {{ activityBusy ? '…' : t('activity.post') }}
+        </button>
+      </div>
+      <p v-if="activityErr" class="share-msg err">{{ activityErr }}</p>
+    </div>
+
     <div v-if="linkedTasks.length" class="inv-tasks">
       <div class="gotham-label">{{ t('investigation.linkedTasks') }} ({{ linkedTasks.length }})</div>
       <ul class="task-list">
@@ -151,6 +238,7 @@
         </li>
       </ul>
     </div>
+    </div>
 
     <footer class="inv-foot">
       <button type="button" class="ghost" @click="newInvestigation">
@@ -195,7 +283,21 @@
       </button>
       <p v-if="mapMsg" class="map-msg" :class="{ err: mapErr }">{{ mapMsg }}</p>
     </footer>
-  </aside>
+
+    <div
+      v-if="isDocked || isSoloFloating"
+      class="resize-handle-w"
+      title="拖动调整宽度"
+      @mousedown.prevent="onWidthResizeStart"
+    />
+    <div
+      v-if="isSoloFloating"
+      class="resize-handle-s"
+      title="拖动调整高度"
+      @mousedown.prevent="onHeightResizeStart"
+    />
+    </aside>
+  </div>
 
   <ConfirmDialog
     :open="confirmOpen"
@@ -211,11 +313,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch, computed } from 'vue';
+import { nextTick, onMounted, onUnmounted, ref, watch, computed } from 'vue';
 import { useInvestigationStore } from '@/stores/investigation';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useTasksUiStore } from '@/stores/tasksUi';
 import { useViewPresetsStore } from '@/stores/viewPresets';
+import { useRightDockStore } from '@/stores/rightDock';
 import { useI18n } from '@/composables/useI18n';
 import {
   updateInvestigation,
@@ -223,8 +326,11 @@ import {
   listInvestigationMembers,
   addInvestigationMember,
   removeInvestigationMember,
+  listInvestigationActivity,
+  postInvestigationComment,
   type InvestigationObject,
   type InvestigationMember,
+  type InvestigationActivity,
 } from '@/api/investigations';
 import { listTaskAssignees, listTasks, type Task } from '@/api/tasks';
 import { useAuthStore } from '@/stores/auth';
@@ -238,7 +344,376 @@ const investigation = useInvestigationStore();
 const selected = useSelectedObjectStore();
 const tasksUi = useTasksUiStore();
 const viewPresets = useViewPresetsStore();
+const rightDock = useRightDockStore();
 const auth = useAuthStore();
+
+const PANEL_ID = 'investigation' as const;
+const PANEL_WIDTH_PX = 500;
+const PANEL_HEIGHT_PX = 720;
+const MIN_WIDTH_CSS = 320;
+const MAX_WIDTH_CSS = 720;
+const MIN_HEIGHT_CSS = 280;
+const DOCK_SNAP_PX = 56;
+const DOCK_TAB_H = 28;
+const DOCK_TAB_STRIP_W = 28;
+const UNDOCK_THRESHOLD_PX = 20;
+const CHROME_H = 36;
+
+const panelRef = ref<HTMLElement | null>(null);
+const pos = ref({ x: 0, y: 12 });
+const dragging = ref(false);
+const resizing = ref(false);
+const panelCssWidth = ref(PANEL_WIDTH_PX);
+const panelCssHeight = ref(PANEL_HEIGHT_PX);
+
+const isDocked = computed(() => investigation.open && rightDock.entries.investigation.docked);
+const isFloating = computed(() => investigation.open && !rightDock.entries.investigation.docked);
+const inGroup = computed(() => rightDock.inFloatGroup(PANEL_ID));
+const isGroupActive = computed(() => rightDock.isFloatGroupActive(PANEL_ID));
+const isSoloFloating = computed(() => isFloating.value && !inGroup.value);
+const isMergeHint = computed(() => rightDock.mergeHintId === PANEL_ID);
+const isActiveTab = computed(() => rightDock.activeId === PANEL_ID);
+const dockWidth = computed(() => rightDock.widthPx);
+
+let dragOrigin = { mouseX: 0, mouseY: 0, x: 0, y: 0 };
+let resizeOrigin = { mouseX: 0, mouseY: 0, width: 0, height: 0 };
+let resizeAxis: 'w' | 'h' | null = null;
+let floatingHeightCss = 0;
+let floatingWidthCss = 0;
+
+function syncPanelCssSize(reset = false) {
+  const dpr = window.devicePixelRatio || 1;
+  if (reset || !floatingWidthCss) {
+    floatingWidthCss = Math.round(PANEL_WIDTH_PX / dpr);
+  }
+  if (reset || !floatingHeightCss) {
+    floatingHeightCss = Math.round(PANEL_HEIGHT_PX / dpr);
+  }
+  panelCssWidth.value = floatingWidthCss;
+  panelCssHeight.value = floatingHeightCss;
+}
+
+function parentBox() {
+  const parent = panelRef.value?.offsetParent as HTMLElement | null;
+  return {
+    w: parent?.clientWidth ?? window.innerWidth,
+    h: parent?.clientHeight ?? window.innerHeight,
+  };
+}
+
+function clampHeight(h: number, top = pos.value.y) {
+  const { h: parentH } = parentBox();
+  const maxH = Math.max(MIN_HEIGHT_CSS, parentH - top - 8);
+  return Math.min(Math.max(MIN_HEIGHT_CSS, h), maxH);
+}
+
+function clampWidth(w: number) {
+  return Math.min(Math.max(MIN_WIDTH_CSS, w), MAX_WIDTH_CSS);
+}
+
+function syncFloatRect() {
+  rightDock.setFloatRect(PANEL_ID, {
+    x: pos.value.x,
+    y: pos.value.y,
+    w: panelCssWidth.value,
+    h: panelCssHeight.value,
+  });
+}
+
+function placeFloating(at?: { x: number; y: number }) {
+  const { w: parentW, h: parentH } = parentBox();
+  const width = clampWidth(floatingWidthCss || panelCssWidth.value);
+  const height = clampHeight(floatingHeightCss || panelCssHeight.value, at?.y ?? 12);
+  panelCssWidth.value = width;
+  panelCssHeight.value = height;
+  floatingWidthCss = width;
+  floatingHeightCss = height;
+  const x = at?.x ?? Math.max(8, parentW - width - 48);
+  const y = at?.y ?? 24;
+  pos.value = {
+    x: Math.min(Math.max(0, x), Math.max(0, parentW - width)),
+    y: Math.min(Math.max(0, y), Math.max(0, parentH - height)),
+  };
+  syncFloatRect();
+}
+
+function dockTitle() {
+  const name = displayTitle(investigation.active?.title);
+  return `${t('investigation.title')} — ${name}`;
+}
+
+function toggleDock() {
+  if (inGroup.value) {
+    rightDock.dockFloatGroup();
+    return;
+  }
+  if (isDocked.value) {
+    rightDock.undock(PANEL_ID);
+    syncPanelCssSize();
+    void nextTick(() => placeFloating());
+    return;
+  }
+  rightDock.dock(PANEL_ID);
+}
+
+function stageEl() {
+  return panelRef.value?.closest('.globe-stage') as HTMLElement | null;
+}
+
+function onGripDown(e: MouseEvent) {
+  if (e.button !== 0 || inGroup.value) return;
+  dragging.value = true;
+  dragOrigin = {
+    mouseX: e.clientX,
+    mouseY: e.clientY,
+    x: pos.value.x,
+    y: pos.value.y,
+  };
+  window.addEventListener('mousemove', onDragMove);
+  window.addEventListener('mouseup', onDragEnd);
+}
+
+function undockAtPointer(e: MouseEvent) {
+  syncPanelCssSize();
+  const stage = stageEl();
+  const rect = stage?.getBoundingClientRect();
+  const parentW = stage?.clientWidth ?? window.innerWidth;
+  const parentH = stage?.clientHeight ?? window.innerHeight;
+  const floatH = clampHeight(floatingHeightCss || Math.round(parentH * 0.85), 12);
+  const floatW = clampWidth(floatingWidthCss || panelCssWidth.value);
+  floatingHeightCss = floatH;
+  floatingWidthCss = floatW;
+  panelCssHeight.value = floatH;
+  panelCssWidth.value = floatW;
+
+  const localX = rect ? e.clientX - rect.left : e.clientX;
+  const localY = rect ? e.clientY - rect.top : e.clientY;
+  const nextX = Math.min(
+    Math.max(0, localX - floatW * 0.45),
+    Math.max(0, parentW - floatW)
+  );
+  const nextY = Math.min(Math.max(0, localY - 16), Math.max(0, parentH - floatH));
+  pos.value = { x: nextX, y: nextY };
+  syncFloatRect();
+  rightDock.undock(PANEL_ID);
+  dragOrigin = {
+    mouseX: e.clientX,
+    mouseY: e.clientY,
+    x: nextX,
+    y: nextY,
+  };
+}
+
+function onDragMove(e: MouseEvent) {
+  if (!dragging.value) return;
+
+  if (isDocked.value) {
+    const dx = e.clientX - dragOrigin.mouseX;
+    const dy = e.clientY - dragOrigin.mouseY;
+    if (Math.hypot(dx, dy) < UNDOCK_THRESHOLD_PX) return;
+    undockAtPointer(e);
+    return;
+  }
+
+  const { w: parentW, h: parentH } = parentBox();
+  const panelW = panelCssWidth.value;
+  const panelH = panelCssHeight.value;
+  let nextX = dragOrigin.x + (e.clientX - dragOrigin.mouseX);
+  let nextY = dragOrigin.y + (e.clientY - dragOrigin.mouseY);
+  nextX = Math.min(Math.max(0, nextX), Math.max(0, parentW - panelW));
+  nextY = Math.min(Math.max(0, nextY), Math.max(0, parentH - panelH));
+  pos.value = { x: nextX, y: nextY };
+  syncFloatRect();
+  rightDock.findMergeTarget(PANEL_ID, {
+    x: nextX,
+    y: nextY,
+    w: panelW,
+    h: panelH,
+  });
+}
+
+function onDragEnd() {
+  if (!dragging.value) {
+    window.removeEventListener('mousemove', onDragMove);
+    window.removeEventListener('mouseup', onDragEnd);
+    return;
+  }
+  dragging.value = false;
+  window.removeEventListener('mousemove', onDragMove);
+  window.removeEventListener('mouseup', onDragEnd);
+
+  if (isDocked.value) {
+    rightDock.clearMergeHint();
+    return;
+  }
+  syncFloatRect();
+  const target = rightDock.findMergeTarget(PANEL_ID, {
+    x: pos.value.x,
+    y: pos.value.y,
+    w: panelCssWidth.value,
+    h: panelCssHeight.value,
+  });
+  if (target) {
+    rightDock.mergeFloatWindows(PANEL_ID, target);
+    rightDock.clearMergeHint();
+    return;
+  }
+  rightDock.clearMergeHint();
+  const parentW = stageEl()?.clientWidth ?? window.innerWidth;
+  const distToRight = parentW - (pos.value.x + panelCssWidth.value);
+  if (distToRight <= DOCK_SNAP_PX) {
+    rightDock.dock(PANEL_ID);
+  }
+}
+
+function onWidthResizeStart(e: MouseEvent) {
+  if (e.button !== 0) return;
+  resizing.value = true;
+  resizeAxis = 'w';
+  resizeOrigin = {
+    mouseX: e.clientX,
+    mouseY: e.clientY,
+    width: isDocked.value ? dockWidth.value : panelCssWidth.value,
+    height: panelCssHeight.value,
+  };
+  window.addEventListener('mousemove', onResizeMove);
+  window.addEventListener('mouseup', onResizeEnd);
+}
+
+function onHeightResizeStart(e: MouseEvent) {
+  if (e.button !== 0 || !isSoloFloating.value) return;
+  resizing.value = true;
+  resizeAxis = 'h';
+  resizeOrigin = {
+    mouseX: e.clientX,
+    mouseY: e.clientY,
+    width: panelCssWidth.value,
+    height: panelCssHeight.value,
+  };
+  window.addEventListener('mousemove', onResizeMove);
+  window.addEventListener('mouseup', onResizeEnd);
+}
+
+function onResizeMove(e: MouseEvent) {
+  if (!resizing.value || !resizeAxis) return;
+  if (resizeAxis === 'w') {
+    // Left-edge resize: drag left = wider
+    const delta = resizeOrigin.mouseX - e.clientX;
+    const next = clampWidth(resizeOrigin.width + delta);
+    if (isDocked.value) {
+      rightDock.setWidthPx(next);
+    } else {
+      panelCssWidth.value = next;
+      floatingWidthCss = next;
+      syncFloatRect();
+    }
+    return;
+  }
+  const nextH = clampHeight(resizeOrigin.height + (e.clientY - resizeOrigin.mouseY));
+  panelCssHeight.value = nextH;
+  floatingHeightCss = nextH;
+  syncFloatRect();
+}
+
+function onResizeEnd() {
+  resizing.value = false;
+  resizeAxis = null;
+  window.removeEventListener('mousemove', onResizeMove);
+  window.removeEventListener('mouseup', onResizeEnd);
+}
+
+const panelStyle = computed(() => {
+  if (isDocked.value) {
+    return {
+      top: '0',
+      right: `${DOCK_TAB_STRIP_W}px`,
+      left: 'auto',
+      bottom: '0',
+      width: `${dockWidth.value}px`,
+      minWidth: `${dockWidth.value}px`,
+      maxWidth: `${dockWidth.value}px`,
+      height: '100%',
+      minHeight: '100%',
+      maxHeight: '100%',
+    };
+  }
+  if (inGroup.value && rightDock.floatGroup) {
+    const g = rightDock.floatGroup;
+    return {
+      left: `${g.x}px`,
+      top: `${g.y + CHROME_H}px`,
+      right: 'auto',
+      width: `${g.w}px`,
+      minWidth: `${g.w}px`,
+      maxWidth: `${g.w}px`,
+      height: `${g.h - CHROME_H - DOCK_TAB_H}px`,
+      minHeight: `${g.h - CHROME_H - DOCK_TAB_H}px`,
+      maxHeight: `${g.h - CHROME_H - DOCK_TAB_H}px`,
+    };
+  }
+  return {
+    left: `${pos.value.x}px`,
+    top: `${pos.value.y}px`,
+    right: 'auto',
+    width: `${panelCssWidth.value}px`,
+    minWidth: `${MIN_WIDTH_CSS}px`,
+    maxWidth: `${MAX_WIDTH_CSS}px`,
+    height: `${panelCssHeight.value}px`,
+    minHeight: `${MIN_HEIGHT_CSS}px`,
+    maxHeight: 'none',
+  };
+});
+
+watch(
+  () => investigation.open,
+  async (v, was) => {
+    if (v) {
+      const label = dockTitle();
+      if (!was) {
+        rightDock.openDocked(PANEL_ID, label);
+      } else {
+        rightDock.setOpen(PANEL_ID, true, label);
+      }
+      syncPanelCssSize(true);
+      return;
+    }
+    rightDock.setOpen(PANEL_ID, false);
+  },
+  { immediate: true }
+);
+
+watch(
+  () => investigation.active?.title,
+  () => {
+    if (investigation.open) rightDock.setTitle(PANEL_ID, dockTitle());
+  }
+);
+
+watch(
+  () => isSoloFloating.value,
+  async (floating) => {
+    if (!floating || !investigation.open) return;
+    syncPanelCssSize();
+    await nextTick();
+    const stored = rightDock.floatRect.investigation;
+    placeFloating({ x: stored.x, y: stored.y });
+  }
+);
+
+const onWinResize = () => {
+  if (!investigation.open || !isSoloFloating.value) return;
+  syncPanelCssSize();
+  placeFloating(pos.value);
+};
+window.addEventListener('resize', onWinResize);
+
+onUnmounted(() => {
+  onDragEnd();
+  onResizeEnd();
+  window.removeEventListener('resize', onWinResize);
+  rightDock.setOpen(PANEL_ID, false);
+});
+
 const deleteBusy = ref(false);
 const confirmOpen = ref(false);
 const briefOpen = ref(false);
@@ -257,6 +732,10 @@ const shareRole = ref<'viewer' | 'editor'>('viewer');
 const shareBusy = ref(false);
 const shareMsg = ref('');
 const shareErr = ref(false);
+const activity = ref<InvestigationActivity[]>([]);
+const activityDraft = ref('');
+const activityBusy = ref(false);
+const activityErr = ref('');
 let savedFlashTimer: number | null = null;
 
 const hasCaseMap = computed(() => {
@@ -323,6 +802,56 @@ async function loadMembers() {
     members.value = res.data?.data || [];
   } catch {
     members.value = [];
+  }
+}
+
+async function loadActivity() {
+  const id = investigation.active?.id;
+  if (!id) {
+    activity.value = [];
+    return;
+  }
+  activityBusy.value = true;
+  activityErr.value = '';
+  try {
+    const res = await listInvestigationActivity(id, 80);
+    activity.value = res.data?.data || [];
+  } catch {
+    activity.value = [];
+    activityErr.value = t('activity.loadFail');
+  } finally {
+    activityBusy.value = false;
+  }
+}
+
+async function postComment() {
+  const id = investigation.active?.id;
+  const body = activityDraft.value.trim();
+  if (!id || !body || activityBusy.value) return;
+  activityBusy.value = true;
+  activityErr.value = '';
+  try {
+    const res = await postInvestigationComment(id, body);
+    activityDraft.value = '';
+    activity.value = res.data?.data || [];
+    if (!activity.value.length) await loadActivity();
+  } catch (e: any) {
+    activityErr.value = e?.response?.data?.message || e?.message || t('activity.loadFail');
+  } finally {
+    activityBusy.value = false;
+  }
+}
+
+function fmtActivityTime(iso: string) {
+  try {
+    return new Date(iso).toLocaleString(locale.value === 'zh' ? 'zh-CN' : 'en-US', {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
   }
 }
 
@@ -428,7 +957,10 @@ watch(
     shareMsg.value = '';
     shareErr.value = false;
     shareUserId.value = '';
+    activityDraft.value = '';
+    activityErr.value = '';
     void loadLinkedTasks();
+    void loadActivity();
     await loadMembers();
     if (canManageShare.value) await loadShareCandidates();
     else shareCandidates.value = [];
@@ -583,37 +1115,205 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.inv-drawer {
+.inv-shell {
   position: absolute;
-  top: 96px;
-  right: 390px;
-  z-index: 28;
-  width: min(300px, calc(100vw - 40px));
-  max-height: min(560px, calc(100vh - 100px));
+  inset: 0;
+  pointer-events: none;
+  z-index: 31;
+}
+
+.inv-shell--docked {
+  z-index: 29;
+}
+
+.inv-shell--float {
+  z-index: 32;
+}
+
+.inv-shell--grouped {
+  z-index: 34;
+}
+
+.inv-shell--merge-hint .inv-panel {
+  outline: 2px solid rgba(0, 255, 157, 0.75);
+  outline-offset: -2px;
+}
+
+.inv-shell--hidden {
+  visibility: hidden;
+  pointer-events: none !important;
+}
+
+.inv-panel {
+  position: absolute;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  background: #12151a;
-  border: 1px solid rgba(0, 255, 157, 0.28);
-  border-radius: 8px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   overflow: hidden;
+  background: #0e1014;
+  border: 1px solid rgba(0, 255, 157, 0.35);
+  border-radius: 10px;
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.55);
+  color: #e8e8e8;
+  font-family: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
+  pointer-events: auto;
+  z-index: 31;
 }
 
-@media (max-width: 1100px) {
-  .inv-drawer {
-    right: 16px;
-    top: 96px;
-  }
+.inv-panel.docked {
+  border-radius: 0;
+  border: none;
+  border-left: 1px solid rgba(0, 255, 157, 0.28);
+  box-shadow: none;
+  z-index: 29;
 }
 
-.inv-head {
+.inv-panel.grouped {
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  z-index: 34;
+}
+
+.inv-panel.dragging,
+.inv-panel.resizing {
+  user-select: none;
+}
+
+.inv-panel.dragging {
+  cursor: grabbing;
+}
+
+.inv-chrome {
+  flex-shrink: 0;
+  height: 36px;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: 0.5rem;
-  padding: 0.65rem 0.75rem;
-  background: #0c0e12;
+  padding: 0 0.85rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: #0a0c10;
+}
+
+.chrome-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: #8b9099;
+}
+
+.vs-grip {
+  flex: 1 1 auto;
+  align-self: center;
+  min-width: 40px;
+  height: 50%;
+  margin: 0 0.25rem;
+  cursor: grab;
+  border-radius: 2px;
+  opacity: 0.55;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.45) 1px, transparent 1.5px);
+  background-size: 5px 5px;
+  background-position: center;
+}
+
+.vs-grip:active {
+  cursor: grabbing;
+  opacity: 0.85;
+}
+
+.chrome-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.chrome-icon-btn {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #c8c8c8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.chrome-icon-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.chrome-icon-btn.pinned {
+  color: #00ff9d;
+}
+
+.chrome-icon-btn:not(.pinned) .pin-ico {
+  transform: rotate(45deg);
+}
+
+.chrome-ico {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.pin-ico {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.12s ease;
+}
+
+.resize-handle-s {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+  cursor: ns-resize;
+  z-index: 2;
+}
+
+.resize-handle-s::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 36px;
+  height: 3px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.resize-handle-w {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  cursor: ew-resize;
+  z-index: 2;
+}
+
+.inv-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .inv-switch {
@@ -645,6 +1345,87 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+.inv-activity {
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 220px;
+}
+
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.activity-list li {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.a-top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-size: 10px;
+}
+
+.a-kind {
+  color: #00ff9d;
+  text-transform: uppercase;
+}
+
+.a-who {
+  color: #c5cad3;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.a-time {
+  color: #6a707a;
+  font-size: 9px;
+}
+
+.a-body {
+  margin-top: 0.15rem;
+  font-size: 11px;
+  color: #e8e2d2;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.activity-empty {
+  margin: 0;
+  font-size: 10px;
+  color: #6a707a;
+}
+
+.activity-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.activity-compose textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 42px;
+  background: #0a0c10;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e8e2d2;
+  font-size: 11px;
+  padding: 0.3rem 0.4rem;
+  border-radius: 4px;
 }
 
 .share-head {
@@ -852,35 +1633,7 @@ onMounted(async () => {
   cursor: default;
 }
 
-.inv-title {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.inv-title strong {
-  font-size: 13px;
-  color: #e8e8e8;
-}
-
-.close {
-  width: 22px;
-  height: 22px;
-  border: none;
-  background: transparent;
-  color: #7a8088;
-  cursor: pointer;
-}
-
-.close:hover {
-  color: #e8e8e8;
-}
-
 .inv-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
   padding: 0.55rem 0.65rem;
 }
 
@@ -1003,6 +1756,7 @@ onMounted(async () => {
 }
 
 .inv-foot {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;

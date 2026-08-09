@@ -36,12 +36,16 @@ import { computed } from 'vue';
 import { useRightDockStore, type RightDockPanelId } from '@/stores/rightDock';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useLinkAnalysisStore } from '@/stores/linkAnalysis';
+import { useInvestigationStore } from '@/stores/investigation';
+import { useWatchlistStore } from '@/stores/watchlist';
 
 const emit = defineEmits<{ (e: 'close-intel'): void }>();
 
 const dock = useRightDockStore();
 const selectedObject = useSelectedObjectStore();
 const linkAnalysis = useLinkAnalysisStore();
+const investigation = useInvestigationStore();
+const watchlist = useWatchlistStore();
 
 const dockStyle = computed(() => {
   if (!dock.hasDocked) return { width: '0px' };
@@ -67,6 +71,14 @@ function closeTab(id: RightDockPanelId) {
   }
   if (id === 'links') {
     linkAnalysis.close();
+    return;
+  }
+  if (id === 'investigation') {
+    investigation.open = false;
+    return;
+  }
+  if (id === 'watchlist') {
+    watchlist.closePanel();
     return;
   }
   if (id === 'intel') {
@@ -165,7 +177,8 @@ function closeTab(id: RightDockPanelId) {
 
 .dock-tab-label {
   writing-mode: vertical-rl;
-  text-orientation: mixed;
+  /* sideways: rotate CJK like Latin (mixed keeps 汉字 upright stacked). */
+  text-orientation: sideways;
   max-height: 140px;
   overflow: hidden;
   text-overflow: ellipsis;

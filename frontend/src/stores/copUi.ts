@@ -5,8 +5,9 @@ import { useAlertsStore } from '@/stores/alerts';
 import { useAreasStore } from '@/stores/areas';
 import { useAiStore } from '@/stores/ai';
 import { useTasksUiStore } from '@/stores/tasksUi';
+import { useWatchlistStore } from '@/stores/watchlist';
 
-export type CopDrawer = 'iot' | 'tracks' | 'alerts' | 'areas' | 'ai' | 'tasks';
+export type CopDrawer = 'iot' | 'tracks' | 'alerts' | 'areas' | 'ai' | 'tasks' | 'watchlist';
 
 /** Coordinates exclusive COP drawers so only one right-side tool is open. */
 export const useCopUiStore = defineStore('copUi', () => {
@@ -17,12 +18,14 @@ export const useCopUiStore = defineStore('copUi', () => {
     const areas = useAreasStore();
     const ai = useAiStore();
     const tasks = useTasksUiStore();
+    const watchlist = useWatchlistStore();
     if (except !== 'iot') iot.closePanel();
     if (except !== 'tracks') tracks.closePanel();
     if (except !== 'alerts') alerts.closePanel();
     if (except !== 'areas') areas.closePanel();
     if (except !== 'ai') ai.closePanel();
     if (except !== 'tasks') tasks.closePanel();
+    if (except !== 'watchlist') watchlist.closePanel();
   }
 
   function open(id: CopDrawer) {
@@ -33,6 +36,7 @@ export const useCopUiStore = defineStore('copUi', () => {
     else if (id === 'areas') useAreasStore().openPanel();
     else if (id === 'ai') useAiStore().openPanel();
     else if (id === 'tasks') useTasksUiStore().openPanel();
+    else if (id === 'watchlist') useWatchlistStore().openPanel();
   }
 
   return { closeDrawers, open };

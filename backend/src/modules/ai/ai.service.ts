@@ -6,11 +6,15 @@ export async function askQuestion(
   token: string,
   objectId?: string
 ) {
-  const { data } = await axios.post(`${config.aiServiceUrl}/ai/ask`, {
-    question,
-    token,
-    object_id: objectId || undefined,
-  });
+  const { data } = await axios.post(
+    `${config.aiServiceUrl}/ai/ask`,
+    {
+      question,
+      token,
+      object_id: objectId || undefined,
+    },
+    { timeout: objectId ? 90_000 : 45_000 }
+  );
   return data;
 }
 

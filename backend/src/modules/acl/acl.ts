@@ -8,6 +8,13 @@ export function canViewAll(user: UserWithRoles | undefined | null): boolean {
   return Boolean(user?.permissions?.includes('view:all'));
 }
 
+export function hasPerm(
+  user: UserWithRoles | undefined | null,
+  permission: string
+): boolean {
+  return Boolean(user?.permissions?.includes(permission));
+}
+
 export function accessSatisfies(have: InvAccess, need: InvNeed): boolean {
   if (have === 'none') return false;
   if (need === 'read') return true;
@@ -59,11 +66,36 @@ export async function assertInvestigationAccess(
 }
 
 /**
- * Object visibility baseline:
- * - view:all
- * - created_by = me
- * - created_by IS NULL (system/ingest — readable by any authenticated user)
- * - pinned in an investigation I can access
+ * SQL fragment (AND ...) restricting objects o to what the user may see.
+ * viewAll → no-op. Otherwise: created_by = me OR pinned in an accessible case.
+ */
+export function appendObjectVisibility(
+  where: string[],
+  params: any[],
+  opts: { userId?: string | null; viewAll?: boolean }
+): void {
+  if (opts.viewAll || !opts.userId) return;
+  params.push(opts.userId);
+  const p = params.length;
+  where.push(`(
+    o.created_by = $${p}::uuid
+    OR EXISTS (
+      SELECT 1
+      FROM investigation_objects io
+      JOIN investigations i ON i.id = io.investigation_id
+      LEFT JOIN investigation_members m
+        ON m.investigation_id = i.id AND m.user_id = $${p}::uuid
+      WHERE io.object_id = o.id
+        AND (i.owner_id = $${p}::uuid OR m.user_id IS NOT NULL)
+    )
+  )`);
+}
+
+/**
+ * Object visibility:
+ * - view:all → everything
+ * - else → created_by = me OR pinned in an investigation I can access
+ * (system ingest with created_by NULL is NOT world-readable for view:own)
  */
 export async function canAccessObject(
   user: UserWithRoles | undefined | null,
@@ -90,7 +122,6 @@ export async function canAccessObject(
   );
   const row = res.rows[0];
   if (!row) return false;
-  if (row.created_by == null) return true;
-  if (String(row.created_by) === String(user.id)) return true;
+  if (row.created_by != null && String(row.created_by) === String(user.id)) return true;
   return Boolean(row.in_my_case);
 }

@@ -1,10 +1,11 @@
 import { Request, Response, Router } from 'express';
 import * as graph from './graph.service';
 import type { GraphSource } from './graph.service';
-import { requireAuth } from '../../middleware/auth.middleware';
+import { requireAuth, requireAnyPermission } from '../../middleware/auth.middleware';
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireAnyPermission('analysis:read', 'view:all'));
 
 function parseSource(raw: unknown): GraphSource {
   if (raw === 'legacy' || raw === 'all' || raw === 'ontology') return raw;
@@ -19,6 +20,12 @@ function parseRelTypes(raw: unknown): string[] | undefined {
     .filter(Boolean);
 }
 
+function parseAsOf(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
 router.get('/', async (req: Request, res: Response) => {
   try {
     const source = parseSource(req.query.source);
@@ -31,11 +38,17 @@ router.get('/', async (req: Request, res: Response) => {
     const depth = req.query.depth != null ? Number(req.query.depth) : undefined;
     const limit = req.query.limit != null ? Number(req.query.limit) : undefined;
     const relTypes = parseRelTypes(req.query.relTypes);
+    const asOf = parseAsOf(req.query.asOf);
+    const minConfidenceRaw =
+      req.query.minConfidence != null ? Number(req.query.minConfidence) : undefined;
+    const minConfidence = Number.isFinite(minConfidenceRaw) ? minConfidenceRaw : undefined;
     const data = await graph.buildGraph(source, {
       centerId: center,
       depth: Number.isFinite(depth) ? depth : undefined,
       limit: Number.isFinite(limit) ? limit : undefined,
       relTypes,
+      asOf,
+      minConfidence,
     });
     res.json(data);
   } catch (err: any) {
@@ -49,7 +62,8 @@ router.get('/context', async (req: Request, res: Response) => {
     if (!type || !id) {
       return res.status(400).json({ message: 'type and id are required' });
     }
-    const data = await graph.getEntityContext(String(type), String(id));
+    const asOf = parseAsOf(req.query.asOf);
+    const data = await graph.getEntityContext(String(type), String(id), asOf);
     res.json(data);
   } catch (err: any) {
     const status = /not found/i.test(err.message) ? 404 : 500;
@@ -77,11 +91,17 @@ router.get('/path', async (req: Request, res: Response) => {
     }
     const maxDepth = req.query.maxDepth != null ? Number(req.query.maxDepth) : undefined;
     const relTypes = parseRelTypes(req.query.relTypes);
+    const asOf = parseAsOf(req.query.asOf);
+    const minConfidenceRaw =
+      req.query.minConfidence != null ? Number(req.query.minConfidence) : undefined;
+    const minConfidence = Number.isFinite(minConfidenceRaw) ? minConfidenceRaw : undefined;
     const data = await graph.findOntologyPath({
       fromId: from.trim(),
       toId: to.trim(),
       maxDepth: Number.isFinite(maxDepth) ? maxDepth : undefined,
       relTypes,
+      asOf,
+      minConfidence,
     });
     res.json(data);
   } catch (err: any) {

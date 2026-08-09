@@ -65,38 +65,55 @@ async function loadFallback(): Promise<string | null> {
   }
 }
 
-async function fetchText(url: string): Promise<{ status: number; text: string }> {
+async function fetchText(
+  url: string,
+  timeoutMs = 8000
+): Promise<{ status: number; text: string }> {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer =
+    ctrl && timeoutMs > 0
+      ? window.setTimeout(() => ctrl.abort(), timeoutMs)
+      : undefined;
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
     return { status: res.status, text: await res.text() };
   } catch {
     return { status: 0, text: '' };
+  } finally {
+    if (timer != null) window.clearTimeout(timer);
   }
 }
 
 /**
  * Fetch ISS TLE (NORAD 25544). Prefer CATNR (not rate-limited like GROUP=active),
- * then cache / bundled fallback.
+ * then cache / bundled fallback. Avoid waiting on the huge GROUP=active dump locally
+ * when the CelesTrak proxy is down.
  */
 export async function fetchIssTle(): Promise<string> {
-  const { status, text } = await fetchText(CELESTRAK_ISS_URL);
+  const { status, text } = await fetchText(CELESTRAK_ISS_URL, 5000);
   if (text && !isRateLimited(status, text) && status >= 200 && status < 300 && looksLikeTle(text)) {
     void saveCache(ISS_CACHE_KEY, text);
     return text;
   }
 
   const cached = await loadCache(ISS_CACHE_KEY);
-  if (cached) return cached;
-
-  // Active catalog / fallback may still contain ISS.
-  try {
-    return await fetchCelestrakActiveTle();
-  } catch {
-    // ignore — try ISS-only fallback path below
+  if (cached) {
+    console.warn('[celestrak] ISS using Cache API TLE');
+    return cached;
   }
 
   const fallback = await loadFallback();
-  if (fallback) return fallback;
+  if (fallback && /(?:^|\n)1 25544/m.test(fallback)) {
+    console.warn('[celestrak] ISS using bundled fallback TLE (live CATNR unavailable)');
+    return fallback;
+  }
+
+  // Last resort: active catalog (slow / often rate-limited).
+  try {
+    return await fetchCelestrakActiveTle();
+  } catch {
+    // fall through
+  }
 
   throw new Error(`Failed to load ISS TLE (${status || 'network'})`);
 }

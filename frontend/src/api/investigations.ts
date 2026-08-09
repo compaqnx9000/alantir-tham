@@ -144,3 +144,29 @@ export function removeInvestigationMember(investigationId: string, userId: strin
     `/investigations/${investigationId}/members/${userId}`
   );
 }
+
+export interface InvestigationActivity {
+  id: string;
+  investigationId: string;
+  actorId: string | null;
+  actorUsername: string | null;
+  kind: string;
+  body: string;
+  detail: Record<string, any>;
+  createdAt: string;
+}
+
+export function listInvestigationActivity(investigationId: string, limit = 50) {
+  return client.get<{ ok: boolean; data: InvestigationActivity[] }>(
+    `/investigations/${investigationId}/activity`,
+    { params: { limit } }
+  );
+}
+
+export function postInvestigationComment(investigationId: string, body: string) {
+  return client.post<{
+    ok: boolean;
+    data: InvestigationActivity[];
+    created?: InvestigationActivity;
+  }>(`/investigations/${investigationId}/activity`, { body });
+}

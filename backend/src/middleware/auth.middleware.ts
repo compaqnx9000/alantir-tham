@@ -25,10 +25,30 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
 }
 
+export function hasPermission(
+  user: { permissions?: string[] } | undefined | null,
+  permission: string
+): boolean {
+  return Boolean(user?.permissions?.includes(permission));
+}
+
 export function requirePermission(permission: string) {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (!req.user?.permissions.includes(permission)) {
+    if (!hasPermission(req.user, permission)) {
       return res.status(403).json({ message: 'Forbidden: permission required ' + permission });
+    }
+    next();
+  };
+}
+
+/** Pass if the user has any of the listed permissions. */
+export function requireAnyPermission(...permissions: string[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ok = permissions.some((p) => hasPermission(req.user, p));
+    if (!ok) {
+      return res.status(403).json({
+        message: 'Forbidden: requires one of ' + permissions.join(', '),
+      });
     }
     next();
   };

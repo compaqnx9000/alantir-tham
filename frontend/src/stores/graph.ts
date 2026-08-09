@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import * as graphApi from '@/api/graph';
 import type { GraphQueryOpts, GraphSource } from '@/api/graph';
 import type { GraphData } from '@/types/graph';
+import { useMissionClockStore } from '@/stores/missionClock';
 
 export const DEFAULT_GRAPH_REL_TYPES = ['near', 'located_in', 'detected_near', 'bound_for'] as const;
 export const GRAPH_REL_CHIP_TYPES = [
@@ -34,11 +35,13 @@ export const useGraphStore = defineStore('graph', () => {
     }
     try {
       const center = opts.center !== undefined ? opts.center || undefined : centerId.value || undefined;
+      const clock = useMissionClockStore();
       const { data } = await graphApi.getGraph(nextSource, {
         center,
         depth: opts.depth,
         limit: opts.limit,
         relTypes: opts.relTypes ?? relTypes.value,
+        asOf: opts.asOf ?? (clock.isScrubbing ? clock.asOfIso : undefined),
       });
       graph.value = { nodes: data.nodes || [], edges: data.edges || [] };
       if (opts.center !== undefined) {
@@ -56,7 +59,12 @@ export const useGraphStore = defineStore('graph', () => {
   }
 
   async function fetchContext(type: string, id: string) {
-    const { data } = await graphApi.getContext(type, id);
+    const clock = useMissionClockStore();
+    const { data } = await graphApi.getContext(
+      type,
+      id,
+      clock.isScrubbing ? clock.asOfIso : undefined
+    );
     context.value = data;
   }
 

@@ -1,10 +1,17 @@
 import { Request, Response, Router } from 'express';
 import * as ontology from './ontology.service';
-import { requireAuth } from '../../middleware/auth.middleware';
-import { canAccessObject } from '../acl/acl';
+import { requireAuth, requireAnyPermission } from '../../middleware/auth.middleware';
+import { canAccessObject, canViewAll } from '../acl/acl';
+import { auditReq } from '../audit/audit.service';
 
 const router = Router();
 router.use(requireAuth);
+
+function parseAsOf(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
 
 /** GET /api/objects?q=&type=&limit=&west=&south=&east=&north= */
 router.get('/', async (req: Request, res: Response) => {
@@ -19,6 +26,8 @@ router.get('/', async (req: Request, res: Response) => {
       south: num('south'),
       east: num('east'),
       north: num('north'),
+      accessUserId: req.user?.id || null,
+      viewAll: canViewAll(req.user),
     });
     res.json({ ok: true, data: result.items, facets: result.facets });
   } catch (err: any) {
@@ -42,7 +51,13 @@ router.get('/snapshot', async (req: Request, res: Response) => {
     }
     const type = typeof req.query.type === 'string' ? req.query.type : 'vessel';
     const limit = req.query.limit ? Number(req.query.limit) : 800;
-    const data = await ontology.listPositionsAsOf({ asOf, type, limit });
+    const data = await ontology.listPositionsAsOf({
+      asOf,
+      type,
+      limit,
+      accessUserId: req.user?.id || null,
+      viewAll: canViewAll(req.user),
+    });
     res.json({
       ok: true,
       data: {
@@ -81,11 +96,15 @@ router.get('/by-alias/:scheme/:value', async (req: Request, res: Response) => {
   try {
     const obj = await ontology.getObjectByAlias(req.params.scheme, req.params.value);
     if (!obj) return res.status(404).json({ ok: false, message: 'Not found' });
+    if (!(await canAccessObject(req.user, obj.id))) {
+      return res.status(403).json({ ok: false, message: 'Forbidden: cannot access object' });
+    }
+    const asOf = parseAsOf(req.query.asOf);
     const [observations, links] = await Promise.all([
-      ontology.listObservations(obj.id, 30),
-      ontology.listLinks(obj.id),
+      ontology.listObservations(obj.id, 30, asOf),
+      ontology.listLinks(obj.id, asOf),
     ]);
-    res.json({ ok: true, data: { object: obj, observations, links } });
+    res.json({ ok: true, data: { object: obj, observations, links, asOf: asOf || null } });
   } catch (err: any) {
     res.status(500).json({ ok: false, message: err.message });
   }
@@ -312,7 +331,12 @@ router.get('/nearby', async (req: Request, res: Response) => {
   try {
     const num = (k: string) =>
       req.query[k] != null && req.query[k] !== '' ? Number(req.query[k]) : undefined;
-    const data = await ontology.findNearbyObjects({
+    if (typeof req.query.objectId === 'string') {
+      if (!(await canAccessObject(req.user, req.query.objectId))) {
+        return res.status(403).json({ ok: false, message: 'Forbidden: cannot access object' });
+      }
+    }
+    let data = await ontology.findNearbyObjects({
       objectId: typeof req.query.objectId === 'string' ? req.query.objectId : undefined,
       lat: num('lat'),
       lng: num('lng'),
@@ -320,6 +344,13 @@ router.get('/nearby', async (req: Request, res: Response) => {
       type: typeof req.query.type === 'string' ? req.query.type : undefined,
       limit: num('limit'),
     });
+    if (!canViewAll(req.user)) {
+      const kept = [];
+      for (const row of data) {
+        if (await canAccessObject(req.user, row.id)) kept.push(row);
+      }
+      data = kept;
+    }
     res.json({ ok: true, data, count: data.length });
   } catch (err: any) {
     res.status(400).json({ ok: false, message: err.message });
@@ -330,22 +361,26 @@ router.get('/nearby', async (req: Request, res: Response) => {
  * POST /api/objects/seed-links
  * Body: { ids: string[], limit? } — batch densify vicinity edges (box-select).
  */
-router.post('/seed-links', async (req: Request, res: Response) => {
-  try {
-    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((x: unknown) => String(x)) : [];
-    const limit = req.body?.limit != null ? Number(req.body.limit) : 20;
-    const data = await ontology.seedObjectVicinityBatch(ids, limit);
-    res.json({ ok: true, data });
-  } catch (err: any) {
-    res.status(500).json({ ok: false, message: err.message });
+router.post(
+  '/seed-links',
+  requireAnyPermission('analysis:write', 'view:all'),
+  async (req: Request, res: Response) => {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((x: unknown) => String(x)) : [];
+      const limit = req.body?.limit != null ? Number(req.body.limit) : 20;
+      const data = await ontology.seedObjectVicinityBatch(ids, limit);
+      res.json({ ok: true, data });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, message: err.message });
+    }
   }
-});
+);
 
 /**
  * POST /api/objects/links
  * Body: { srcId, dstId, relType? } — create one manual edge (related|near|associated|same_as).
  */
-router.post('/links', async (req: Request, res: Response) => {
+router.post('/links', requireAnyPermission('analysis:write', 'view:all'), async (req: Request, res: Response) => {
   try {
     const srcId = String(req.body?.srcId || req.body?.from || '').trim();
     const dstId = String(req.body?.dstId || req.body?.to || '').trim();
@@ -369,22 +404,32 @@ router.post('/links', async (req: Request, res: Response) => {
  * POST /api/objects/links/batch
  * Body: { ids: string[], relType? } — pairwise links among selection (Object Explorer).
  */
-router.post('/links/batch', async (req: Request, res: Response) => {
-  try {
-    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((x: unknown) => String(x)) : [];
-    const relType = String(req.body?.relType || req.body?.rel_type || 'related').trim();
-    const data = await ontology.linkObjectsAmong(ids, relType);
-    res.json({ ok: true, data });
-  } catch (err: any) {
-    res.status(400).json({ ok: false, message: err.message });
+router.post(
+  '/links/batch',
+  requireAnyPermission('analysis:write', 'view:all'),
+  async (req: Request, res: Response) => {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((x: unknown) => String(x)) : [];
+      const relType = String(req.body?.relType || req.body?.rel_type || 'related').trim();
+      const data = await ontology.linkObjectsAmong(ids, relType);
+      res.json({ ok: true, data });
+    } catch (err: any) {
+      res.status(400).json({ ok: false, message: err.message });
+    }
   }
-});
+);
 
 /** POST /api/objects/:id/seed-links — densify near / located_in / detected_near for one object. */
-router.post('/:id/seed-links', async (req: Request, res: Response) => {
+router.post(
+  '/:id/seed-links',
+  requireAnyPermission('analysis:write', 'view:all'),
+  async (req: Request, res: Response) => {
   try {
     const obj = await ontology.getObjectById(req.params.id);
     if (!obj) return res.status(404).json({ ok: false, message: 'Not found' });
+    if (!(await canAccessObject(req.user, obj.id))) {
+      return res.status(403).json({ ok: false, message: 'Forbidden: cannot access object' });
+    }
     const seeded = await ontology.seedObjectVicinity(obj.id);
     const links = await ontology.listLinks(obj.id);
     res.json({
@@ -399,19 +444,30 @@ router.post('/:id/seed-links', async (req: Request, res: Response) => {
   } catch (err: any) {
     res.status(500).json({ ok: false, message: err.message });
   }
-});
+  }
+);
 
 /** GET /api/objects/:id/nearby?radius=&type=&limit= */
 router.get('/:id/nearby', async (req: Request, res: Response) => {
   try {
+    if (!(await canAccessObject(req.user, req.params.id))) {
+      return res.status(403).json({ ok: false, message: 'Forbidden: cannot access object' });
+    }
     const num = (k: string) =>
       req.query[k] != null && req.query[k] !== '' ? Number(req.query[k]) : undefined;
-    const data = await ontology.findNearbyObjects({
+    let data = await ontology.findNearbyObjects({
       objectId: req.params.id,
       radiusMeters: num('radius') ?? num('radiusMeters'),
       type: typeof req.query.type === 'string' ? req.query.type : undefined,
       limit: num('limit'),
     });
+    if (!canViewAll(req.user)) {
+      const kept = [];
+      for (const row of data) {
+        if (await canAccessObject(req.user, row.id)) kept.push(row);
+      }
+      data = kept;
+    }
     res.json({ ok: true, data, count: data.length });
   } catch (err: any) {
     res.status(400).json({ ok: false, message: err.message });
@@ -421,6 +477,9 @@ router.get('/:id/nearby', async (req: Request, res: Response) => {
 /** GET /api/objects/:id/duplicates — likely duplicate candidates */
 router.get('/:id/duplicates', async (req: Request, res: Response) => {
   try {
+    if (!(await canAccessObject(req.user, req.params.id))) {
+      return res.status(403).json({ ok: false, message: 'Forbidden: cannot access object' });
+    }
     const limit = req.query.limit ? Number(req.query.limit) : 20;
     const data = await ontology.findDuplicateCandidates(req.params.id, limit);
     res.json({ ok: true, data });
@@ -434,7 +493,10 @@ router.get('/:id/duplicates', async (req: Request, res: Response) => {
  * POST /api/objects/:id/same-as
  * Body: { otherId } — soft identity link (same_as), does not merge.
  */
-router.post('/:id/same-as', async (req: Request, res: Response) => {
+router.post(
+  '/:id/same-as',
+  requireAnyPermission('analysis:write', 'view:all'),
+  async (req: Request, res: Response) => {
   try {
     const otherId = String(req.body?.otherId || req.body?.id || '').trim();
     if (!otherId) return res.status(400).json({ ok: false, message: 'otherId required' });
@@ -442,19 +504,30 @@ router.post('/:id/same-as', async (req: Request, res: Response) => {
       return res.status(403).json({ ok: false, message: 'Forbidden: cannot link these objects' });
     }
     const data = await ontology.linkSameAs(req.params.id, otherId);
+    auditReq(req, {
+      action: 'object.same_as',
+      entityType: 'object',
+      entityId: req.params.id,
+      summary: `Linked same_as ${req.params.id.slice(0, 8)} ↔ ${otherId.slice(0, 8)}`,
+      detail: { otherId },
+    });
     res.json({ ok: true, data });
   } catch (err: any) {
     const msg = err?.message || 'same_as failed';
     const status = msg === 'Object not found' ? 404 : 400;
     res.status(status).json({ ok: false, message: msg });
   }
-});
+  }
+);
 
 /**
  * POST /api/objects/:id/merge
  * Body: { loserId } — merge loser into :id (winner). Soft-deletes loser as merged.
  */
-router.post('/:id/merge', async (req: Request, res: Response) => {
+router.post(
+  '/:id/merge',
+  requireAnyPermission('analysis:write', 'view:all'),
+  async (req: Request, res: Response) => {
   try {
     const loserId = String(req.body?.loserId || req.body?.from || '').trim();
     if (!loserId) return res.status(400).json({ ok: false, message: 'loserId required' });
@@ -462,6 +535,13 @@ router.post('/:id/merge', async (req: Request, res: Response) => {
       return res.status(403).json({ ok: false, message: 'Forbidden: cannot merge these objects' });
     }
     const data = await ontology.mergeObjects(req.params.id, loserId);
+    auditReq(req, {
+      action: 'object.merge',
+      entityType: 'object',
+      entityId: req.params.id,
+      summary: `Merged ${loserId.slice(0, 8)} into ${req.params.id.slice(0, 8)}`,
+      detail: { winnerId: req.params.id, loserId },
+    });
     res.json({ ok: true, data });
   } catch (err: any) {
     const msg = err?.message || 'Merge failed';
@@ -469,15 +549,20 @@ router.post('/:id/merge', async (req: Request, res: Response) => {
       msg === 'Object not found' ? 404 : msg.includes('mismatch') || msg.includes('itself') ? 400 : 400;
     res.status(status).json({ ok: false, message: msg });
   }
-});
+  }
+);
 
 /** GET /api/objects/:id/track — chronological positioned observations (W8). */
 router.get('/:id/track', async (req: Request, res: Response) => {
   try {
     const obj = await ontology.getObjectById(req.params.id);
     if (!obj) return res.status(404).json({ ok: false, message: 'Not found' });
+    if (!(await canAccessObject(req.user, obj.id))) {
+      return res.status(403).json({ ok: false, message: 'Forbidden: cannot access object' });
+    }
     const limit = req.query.limit ? Number(req.query.limit) : 300;
-    const points = await ontology.listObservationTrack(obj.id, limit);
+    const asOf = parseAsOf(req.query.asOf);
+    const points = await ontology.listObservationTrack(obj.id, limit, asOf);
     res.json({
       ok: true,
       data: {
@@ -486,6 +571,7 @@ router.get('/:id/track', async (req: Request, res: Response) => {
         type: obj.type,
         count: points.length,
         points,
+        asOf: asOf || null,
       },
     });
   } catch (err: any) {
@@ -511,11 +597,12 @@ router.get('/:id', async (req: Request, res: Response) => {
         obj = into;
       }
     }
+    const asOf = parseAsOf(req.query.asOf);
     const [observations, links] = await Promise.all([
-      ontology.listObservations(obj.id, 50),
-      ontology.listLinks(obj.id),
+      ontology.listObservations(obj.id, 50, asOf),
+      ontology.listLinks(obj.id, asOf),
     ]);
-    res.json({ ok: true, data: { object: obj, observations, links } });
+    res.json({ ok: true, data: { object: obj, observations, links, asOf: asOf || null } });
   } catch (err: any) {
     res.status(500).json({ ok: false, message: err.message });
   }

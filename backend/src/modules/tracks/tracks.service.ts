@@ -123,24 +123,54 @@ export async function getTrackSummaryById(trackId: string): Promise<TrackSummary
   return res.rows[0] || null;
 }
 
-export async function listActiveTracks(): Promise<TrackSummary[]> {
+export async function listActiveTracks(asOf?: string | Date | null): Promise<TrackSummary[]> {
+  if (asOf == null || asOf === '') {
+    const res = await pool.query(
+      `SELECT * FROM v_track_summary
+       WHERE status = 'active'
+       ORDER BY latest_time DESC`
+    );
+    return res.rows;
+  }
+  const at =
+    asOf instanceof Date ? asOf.toISOString() : new Date(String(asOf)).toISOString();
   const res = await pool.query(
     `SELECT * FROM v_track_summary
-     WHERE status = 'active'
-     ORDER BY latest_time DESC`
+     WHERE start_time <= $1::timestamptz
+       AND (end_time IS NULL OR end_time >= $1::timestamptz OR latest_time <= $1::timestamptz)
+     ORDER BY latest_time DESC`,
+    [at]
   );
   return res.rows;
 }
 
-export async function getTrackPoints(trackId: string): Promise<TrackPoint[]> {
+export async function getTrackPoints(
+  trackId: string,
+  asOf?: string | Date | null
+): Promise<TrackPoint[]> {
+  if (asOf == null || asOf === '') {
+    const res = await pool.query(
+      `SELECT id, track_id, timestamp,
+              ST_X(geom) AS lon, ST_Y(geom) AS lat,
+              altitude, speed, heading, sensor_id, confidence
+       FROM track_points
+       WHERE track_id = $1
+       ORDER BY timestamp ASC`,
+      [trackId]
+    );
+    return res.rows;
+  }
+  const at =
+    asOf instanceof Date ? asOf.toISOString() : new Date(String(asOf)).toISOString();
   const res = await pool.query(
     `SELECT id, track_id, timestamp,
             ST_X(geom) AS lon, ST_Y(geom) AS lat,
             altitude, speed, heading, sensor_id, confidence
      FROM track_points
      WHERE track_id = $1
+       AND timestamp <= $2::timestamptz
      ORDER BY timestamp ASC`,
-    [trackId]
+    [trackId, at]
   );
   return res.rows;
 }

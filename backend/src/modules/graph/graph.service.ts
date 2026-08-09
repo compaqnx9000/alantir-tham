@@ -13,6 +13,8 @@ export interface GraphEdge {
   source: string;
   target: string;
   label: string;
+  /** Link confidence 0–1 when available. */
+  confidence?: number;
 }
 
 export type GraphSource = 'legacy' | 'ontology' | 'all';
@@ -39,7 +41,10 @@ function mergeGraphs(
 }
 
 /** Ontology graph from objects + object_links. */
-export async function buildOntologyGraph(limit = 400): Promise<{
+export async function buildOntologyGraph(
+  limit = 400,
+  asOf?: string | Date | null
+): Promise<{
   nodes: GraphNode[];
   edges: GraphEdge[];
 }> {
@@ -47,6 +52,7 @@ export async function buildOntologyGraph(limit = 400): Promise<{
   const edges: GraphEdge[] = [];
   const nodeSet = new Set<string>();
   const cap = Math.min(Math.max(limit, 50), 800);
+  const at = ontology.resolveAsOf(asOf);
 
   const addObjectNode = (id: string, type: string, label: string, data?: Record<string, any>) => {
     const key = `object:${id}`;
@@ -64,11 +70,12 @@ export async function buildOntologyGraph(limit = 400): Promise<{
        AND EXISTS (
          SELECT 1 FROM object_links l
          WHERE (l.src_id = o.id OR l.dst_id = o.id)
-           AND (l.valid_to IS NULL OR l.valid_to > NOW())
+           AND (l.valid_from IS NULL OR l.valid_from <= $2::timestamptz)
+           AND (l.valid_to IS NULL OR l.valid_to > $2::timestamptz)
        )
      ORDER BY o.last_seen DESC
      LIMIT $1`,
-    [cap]
+    [cap, at]
   );
 
   for (const row of linked.rows) {
@@ -110,11 +117,12 @@ export async function buildOntologyGraph(limit = 400): Promise<{
        FROM object_links l
        JOIN objects s ON s.id = l.src_id
        JOIN objects d ON d.id = l.dst_id
-       WHERE (l.valid_to IS NULL OR l.valid_to > NOW())
+       WHERE (l.valid_from IS NULL OR l.valid_from <= $2::timestamptz)
+         AND (l.valid_to IS NULL OR l.valid_to > $2::timestamptz)
          AND (l.src_id = ANY($1::uuid[]) OR l.dst_id = ANY($1::uuid[]))
        ORDER BY l.created_at DESC
        LIMIT 1500`,
-      [ids]
+      [ids, at]
     );
     for (const e of linkRes.rows) {
       addObjectNode(e.src_id, e.src_type, e.src_name);
@@ -142,10 +150,18 @@ export async function buildOntologyGraphAround(opts: {
   depth?: number;
   relTypes?: string[];
   limit?: number;
+  asOf?: string | Date | null;
+  /** Inclusive floor on COALESCE(confidence, 1). */
+  minConfidence?: number;
 }): Promise<{ nodes: GraphNode[]; edges: GraphEdge[]; centerId: string }> {
   const centerId = String(opts.centerId || '').trim();
   const depth = Math.min(Math.max(opts.depth ?? 1, 1), 3);
   const limit = Math.min(Math.max(opts.limit ?? 150, 10), 400);
+  const at = ontology.resolveAsOf(opts.asOf);
+  const minConfidence = Math.min(
+    1,
+    Math.max(0, Number.isFinite(opts.minConfidence as number) ? Number(opts.minConfidence) : 0)
+  );
   const relTypes =
     opts.relTypes?.length && opts.relTypes.some(Boolean)
       ? opts.relTypes.map((r) => String(r).trim()).filter(Boolean)
@@ -191,7 +207,7 @@ export async function buildOntologyGraphAround(opts: {
       if (nodes.length >= limit) break;
       const chunk = frontier.slice(i, i + chunkSize);
       const linkRes = await pool.query(
-        `SELECT l.id, l.src_id, l.dst_id, l.rel_type,
+        `SELECT l.id, l.src_id, l.dst_id, l.rel_type, l.confidence,
                 s.name AS src_name, s.type AS src_type, s.status AS src_status, s.props AS src_props,
                 ST_Y(s.geom::geometry) AS src_lat, ST_X(s.geom::geometry) AS src_lng,
                 d.name AS dst_name, d.type AS dst_type, d.status AS dst_status, d.props AS dst_props,
@@ -199,12 +215,14 @@ export async function buildOntologyGraphAround(opts: {
          FROM object_links l
          JOIN objects s ON s.id = l.src_id AND s.status NOT IN ('archived', 'merged')
          JOIN objects d ON d.id = l.dst_id AND d.status NOT IN ('archived', 'merged')
-         WHERE (l.valid_to IS NULL OR l.valid_to > NOW())
+         WHERE (l.valid_from IS NULL OR l.valid_from <= $3::timestamptz)
+           AND (l.valid_to IS NULL OR l.valid_to > $3::timestamptz)
            AND l.rel_type = ANY($2::text[])
+           AND COALESCE(l.confidence, 1) >= $4::float8
            AND (l.src_id = ANY($1::uuid[]) OR l.dst_id = ANY($1::uuid[]))
-         ORDER BY l.created_at DESC
+         ORDER BY COALESCE(l.confidence, 1) DESC, l.created_at DESC
          LIMIT 1200`,
-        [chunk, relTypes]
+        [chunk, relTypes, at, minConfidence]
       );
 
       const frontierSet = new Set(chunk);
@@ -230,11 +248,16 @@ export async function buildOntologyGraphAround(opts: {
         }
         if (!edgeSet.has(edgeId)) {
           edgeSet.add(edgeId);
+          const conf =
+            e.confidence != null && Number.isFinite(Number(e.confidence))
+              ? Number(e.confidence)
+              : 1;
           edges.push({
             id: edgeId,
             source: `object:${e.src_id}`,
             target: `object:${e.dst_id}`,
             label: e.rel_type,
+            confidence: conf,
           });
         }
 
@@ -374,6 +397,8 @@ export async function findOntologyPath(opts: {
   toId: string;
   maxDepth?: number;
   relTypes?: string[];
+  asOf?: string | Date | null;
+  minConfidence?: number;
 }): Promise<{
   found: boolean;
   fromId: string;
@@ -386,6 +411,11 @@ export async function findOntologyPath(opts: {
   const fromId = String(opts.fromId || '').trim();
   const toId = String(opts.toId || '').trim();
   const maxDepth = Math.min(Math.max(opts.maxDepth ?? 5, 1), 8);
+  const at = ontology.resolveAsOf(opts.asOf);
+  const minConfidence = Math.min(
+    1,
+    Math.max(0, Number.isFinite(opts.minConfidence as number) ? Number(opts.minConfidence) : 0)
+  );
   const relTypes =
     opts.relTypes?.length && opts.relTypes.some(Boolean)
       ? opts.relTypes.map((r) => String(r).trim()).filter(Boolean)
@@ -428,6 +458,7 @@ export async function findOntologyPath(opts: {
     relType: string;
     srcId: string;
     dstId: string;
+    confidence: number;
   };
   const parent = new Map<string, ParentEdge>();
   const visited = new Set<string>([fromId]);
@@ -436,16 +467,18 @@ export async function findOntologyPath(opts: {
 
   for (let d = 0; d < maxDepth && frontier.length && !found; d++) {
     const linkRes = await pool.query(
-      `SELECT l.id, l.src_id, l.dst_id, l.rel_type
+      `SELECT l.id, l.src_id, l.dst_id, l.rel_type, l.confidence
        FROM object_links l
        JOIN objects s ON s.id = l.src_id AND s.status NOT IN ('archived', 'merged')
        JOIN objects d ON d.id = l.dst_id AND d.status NOT IN ('archived', 'merged')
-       WHERE (l.valid_to IS NULL OR l.valid_to > NOW())
+       WHERE (l.valid_from IS NULL OR l.valid_from <= $3::timestamptz)
+         AND (l.valid_to IS NULL OR l.valid_to > $3::timestamptz)
          AND l.rel_type = ANY($2::text[])
+         AND COALESCE(l.confidence, 1) >= $4::float8
          AND (l.src_id = ANY($1::uuid[]) OR l.dst_id = ANY($1::uuid[]))
-       ORDER BY l.created_at DESC
+       ORDER BY COALESCE(l.confidence, 1) DESC, l.created_at DESC
        LIMIT 2000`,
-      [frontier, relTypes]
+      [frontier, relTypes, at, minConfidence]
     );
 
     const next: string[] = [];
@@ -465,6 +498,10 @@ export async function findOntologyPath(opts: {
           relType: String(e.rel_type),
           srcId: a,
           dstId: b,
+          confidence:
+            e.confidence != null && Number.isFinite(Number(e.confidence))
+              ? Number(e.confidence)
+              : 1,
         });
         next.push(peer);
         if (peer === toId) {
@@ -522,6 +559,7 @@ export async function findOntologyPath(opts: {
     source: `object:${pe.srcId}`,
     target: `object:${pe.dstId}`,
     label: pe.relType,
+    confidence: pe.confidence,
   }));
 
   return {
@@ -542,6 +580,8 @@ export async function buildGraph(
     depth?: number;
     relTypes?: string[];
     limit?: number;
+    asOf?: string | Date | null;
+    minConfidence?: number;
   } = {}
 ): Promise<{
   nodes: GraphNode[];
@@ -556,6 +596,8 @@ export async function buildGraph(
       depth: opts.depth,
       relTypes: opts.relTypes,
       limit: opts.limit,
+      asOf: opts.asOf,
+      minConfidence: opts.minConfidence,
     });
     if (source === 'all') {
       const legacy = await buildLegacyGraph();
@@ -570,25 +612,29 @@ export async function buildGraph(
   }
   if (source === 'all') {
     const [ontologyGraph, legacy] = await Promise.all([
-      buildOntologyGraph(opts.limit),
+      buildOntologyGraph(opts.limit, opts.asOf),
       buildLegacyGraph(),
     ]);
     return { ...mergeGraphs(ontologyGraph, legacy), source };
   }
-  const ontologyGraph = await buildOntologyGraph(opts.limit);
+  const ontologyGraph = await buildOntologyGraph(opts.limit, opts.asOf);
   return { ...ontologyGraph, source: 'ontology' };
 }
 
-export async function getEntityContext(type: string, id: string) {
+export async function getEntityContext(
+  type: string,
+  id: string,
+  asOf?: string | Date | null
+) {
   // Ontology UUIDs win when present (nodes are object:<uuid>).
   try {
     const obj = await ontology.getObjectById(id);
     if (obj) {
       const [observations, links] = await Promise.all([
-        ontology.listObservations(id, 20),
-        ontology.listLinks(id),
+        ontology.listObservations(id, 20, asOf),
+        ontology.listLinks(id, asOf),
       ]);
-      return { object: obj, observations, links };
+      return { object: obj, observations, links, asOf: asOf ? ontology.resolveAsOf(asOf) : null };
     }
   } catch {
     // Tables may be missing on fresh boot — fall through to legacy.

@@ -35,7 +35,7 @@
 
       <div class="field">
         <div class="row-between">
-          <span class="k">{{ t('overlays.dotSize') }}</span>
+          <span class="k">{{ t('overlays.symbolSize') }}</span>
           <span class="v gotham-mono">{{ settings.pixelSize }}px</span>
         </div>
         <input
@@ -48,6 +48,17 @@
           :style="{ '--slider-pct': sliderPct }"
           @input="onSize(($event.target as HTMLInputElement).value)"
         />
+      </div>
+
+      <div class="field">
+        <span class="k">{{ t('base.symbolLegend') }}</span>
+        <p class="legend-hint">{{ t('base.symbolLegendHint') }}</p>
+        <ul class="symbol-legend">
+          <li v-for="row in symbolLegend" :key="row.kind">
+            <img :src="row.src" alt="" class="sym" :style="{ background: settings.color }" />
+            <span>{{ t(row.labelKey) }}</span>
+          </li>
+        </ul>
       </div>
 
       <div class="sec-label">{{ t('overlays.filters') }}</div>
@@ -183,10 +194,30 @@
 import { computed, ref } from 'vue';
 import { BASE_COLOR_SWATCHES, useOverlaysStore } from '@/stores/overlays';
 import { useI18n } from '@/composables/useI18n';
+import {
+  getMilitaryBaseSymbolCanvas,
+  type MilitaryBaseSymbolKind,
+} from '@/utils/militaryBaseSymbol';
 
 const { t, locale } = useI18n();
 const overlays = useOverlaysStore();
 const swatches = BASE_COLOR_SWATCHES;
+
+const SYMBOL_ROWS: { kind: MilitaryBaseSymbolKind; labelKey: string }[] = [
+  { kind: 'land', labelKey: 'base.symLand' },
+  { kind: 'air', labelKey: 'base.symAir' },
+  { kind: 'naval', labelKey: 'base.symNaval' },
+  { kind: 'nuclear', labelKey: 'base.symNuclear' },
+  { kind: 'sensor', labelKey: 'base.symSensor' },
+  { kind: 'storage', labelKey: 'base.symStorage' },
+];
+
+const symbolLegend = computed(() =>
+  SYMBOL_ROWS.map((row) => ({
+    ...row,
+    src: getMilitaryBaseSymbolCanvas(row.kind).toDataURL('image/png'),
+  }))
+);
 
 const settings = computed(() => overlays.basesSettings);
 const facets = computed(() => overlays.basesFacets);
@@ -267,7 +298,7 @@ function reset() {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  max-height: min(42vh, 360px);
+  max-height: min(52vh, 440px);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
   background: #0c0e12;
@@ -383,6 +414,39 @@ function reset() {
   letter-spacing: 0.08em;
   color: #6a707a;
   text-transform: uppercase;
+}
+
+.legend-hint {
+  margin: 0;
+  font-size: 10px;
+  color: #6a707a;
+  line-height: 1.35;
+}
+
+.symbol-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.28rem 0.45rem;
+}
+
+.symbol-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 10px;
+  color: #c8c4b8;
+}
+
+.symbol-legend .sym {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 2px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
 }
 
 .row-between {

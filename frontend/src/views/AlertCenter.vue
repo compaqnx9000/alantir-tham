@@ -94,6 +94,26 @@
             placeholder="严重等级 1-5"
             required
           />
+          <select v-model="ruleForm.sop_template_id">
+            <option value="">SOP 模板（默认）</option>
+            <option v-for="tpl in sopTemplates" :key="tpl.id" :value="tpl.id">
+              {{ tpl.name }}{{ tpl.isDefault ? ' ★' : '' }}
+            </option>
+          </select>
+          <input
+            v-model.number="ruleForm.sla_resolve_minutes"
+            type="number"
+            min="5"
+            max="10080"
+            placeholder="SLA 办结分钟（空=按等级）"
+          />
+          <input
+            v-model.number="ruleForm.sla_ack_minutes"
+            type="number"
+            min="1"
+            max="1440"
+            placeholder="SLA 确认分钟（可选）"
+          />
           <label class="checkbox">
             <input v-model="ruleForm.enabled" type="checkbox" />
             启用规则
@@ -109,7 +129,11 @@
           <div v-for="rule in rulesStore.rules" :key="rule.id" class="rule-card">
             <div>
               <strong>{{ rule.name }}</strong>
-              <span class="meta gotham-mono">{{ ruleMeta(rule) }} · L{{ rule.severity }}</span>
+              <span class="meta gotham-mono">
+                {{ ruleMeta(rule) }} · L{{ rule.severity }}
+                <template v-if="rule.sla_resolve_minutes"> · SLA {{ rule.sla_resolve_minutes }}m</template>
+                <template v-if="sopName(rule.sop_template_id)"> · {{ sopName(rule.sop_template_id) }}</template>
+              </span>
             </div>
             <button type="button" @click="rulesStore.remove(rule.id)">删除</button>
           </div>
@@ -130,6 +154,10 @@
             <div class="task-main">
               <div class="row">
                 <strong>{{ task.title }}</strong>
+                <span v-if="task.escalatedAt" class="status overdue">已升级</span>
+                <span v-if="task.priority && task.priority !== 'normal'" class="status" :class="task.priority">
+                  {{ task.priority }}
+                </span>
                 <span class="status" :class="task.status">{{ taskStatusText(task.status) }}</span>
               </div>
               <p v-if="task.notes" class="desc">{{ task.notes }}</p>
@@ -185,7 +213,14 @@ import { useAreasStore } from '@/stores/areas';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useAlertsStore } from '@/stores/alerts';
 import * as alertApi from '@/api/alerts';
-import { listTasks, updateTask, type Task, type TaskStatus } from '@/api/tasks';
+import {
+  listSopTemplates,
+  listTasks,
+  updateTask,
+  type SopTemplate,
+  type Task,
+  type TaskStatus,
+} from '@/api/tasks';
 import WorkspacePage from '@/components/WorkspacePage.vue';
 
 const router = useRouter();
@@ -197,6 +232,7 @@ const triggering = ref(false);
 const triggerMsg = ref('');
 const tasks = ref<Task[]>([]);
 const tasksLoading = ref(false);
+const sopTemplates = ref<SopTemplate[]>([]);
 
 const ruleForm = reactive({
   name: '',
@@ -209,7 +245,15 @@ const ruleForm = reactive({
   conditions: { path: '', operator: '>', threshold: 0 },
   severity: 3,
   enabled: true,
+  sop_template_id: '',
+  sla_resolve_minutes: null as number | null,
+  sla_ack_minutes: null as number | null,
 });
+
+function sopName(id?: string | null) {
+  if (!id) return '';
+  return sopTemplates.value.find((t) => t.id === id)?.name || '';
+}
 
 function onRuleTypeChange() {
   // keep form fields; required attrs gate submit
@@ -257,10 +301,16 @@ async function onTaskStatus(id: string, status: TaskStatus) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   rulesStore.fetch();
   areasStore.fetchAreas();
   loadTasks();
+  try {
+    const res = await listSopTemplates();
+    sopTemplates.value = res.data?.data || [];
+  } catch {
+    sopTemplates.value = [];
+  }
 });
 
 async function onCreateRule() {
@@ -269,6 +319,9 @@ async function onCreateRule() {
     rule_type: ruleForm.rule_type,
     severity: ruleForm.severity,
     enabled: ruleForm.enabled,
+    sop_template_id: ruleForm.sop_template_id || null,
+    sla_resolve_minutes: ruleForm.sla_resolve_minutes || null,
+    sla_ack_minutes: ruleForm.sla_ack_minutes || null,
   };
   if (ruleForm.rule_type === 'area') {
     payload.area_id = ruleForm.area_id;
@@ -298,6 +351,9 @@ async function onCreateRule() {
   ruleForm.conditions = { path: '', operator: '>', threshold: 0 };
   ruleForm.severity = 3;
   ruleForm.enabled = true;
+  ruleForm.sop_template_id = '';
+  ruleForm.sla_resolve_minutes = null;
+  ruleForm.sla_ack_minutes = null;
 }
 
 async function onTriggerEntry() {
@@ -475,6 +531,15 @@ function taskStatusText(status: string) {
 }
 .status.cancelled {
   color: var(--gotham-text-dim);
+}
+.status.overdue,
+.status.critical {
+  color: #e07a5f;
+  border-color: rgba(224, 122, 95, 0.5);
+}
+.status.high {
+  color: #e8c84a;
+  border-color: rgba(232, 200, 74, 0.45);
 }
 
 .task-main {

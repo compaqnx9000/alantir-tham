@@ -99,14 +99,30 @@ const { t, locale } = useI18n();
  */
 const nav = computed((): NavItem[] => {
   void locale.value;
-  return [
+  const canAnalyze =
+    auth.hasPermission('analysis:read') || auth.hasPermission('view:all');
+  const canAudit = auth.hasPermission('view:all');
+  const items: NavItem[] = [
     { to: '/globe', code: '01', short: t('nav.globe'), label: t('nav.globeFull'), exact: true },
     { to: '/home', code: '02', short: t('nav.home'), label: t('nav.homeFull') },
     { to: '/alerts', code: '03', short: t('nav.rules'), label: t('nav.rulesFull') },
-    { to: '/graph', code: '04', short: t('nav.graph'), label: t('nav.graphFull') },
-    { to: '/areas', code: '05', short: t('nav.areas'), label: t('nav.areasFull') },
-    { to: '/ai-analysis', code: '06', short: t('nav.analysis'), label: t('nav.analysisFull') },
   ];
+  if (canAnalyze) {
+    items.push({ to: '/graph', code: '04', short: t('nav.graph'), label: t('nav.graphFull') });
+  }
+  items.push({ to: '/areas', code: '05', short: t('nav.areas'), label: t('nav.areasFull') });
+  if (canAnalyze) {
+    items.push({
+      to: '/ai-analysis',
+      code: '06',
+      short: t('nav.analysis'),
+      label: t('nav.analysisFull'),
+    });
+  }
+  if (canAudit) {
+    items.push({ to: '/audit', code: '07', short: t('nav.audit'), label: t('nav.auditFull') });
+  }
+  return items;
 });
 
 const immersive = computed(() => Boolean(route.meta.immersive));

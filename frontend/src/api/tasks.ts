@@ -1,12 +1,21 @@
 import client from './client';
 
 export type TaskStatus = 'open' | 'in_progress' | 'done' | 'cancelled';
+export type TaskPriority = 'low' | 'normal' | 'high' | 'critical';
 
 export interface SopStep {
   id: string;
   label: string;
   done: boolean;
   doneAt?: string | null;
+}
+
+export interface SopTemplate {
+  id: string;
+  code: string;
+  name: string;
+  steps: { id: string; label: string }[];
+  isDefault: boolean;
 }
 
 export interface Task {
@@ -22,6 +31,8 @@ export interface Task {
   notes: string;
   sopTemplateId?: string | null;
   sopProgress?: SopStep[];
+  priority?: TaskPriority;
+  escalatedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   alertRuleName?: string | null;
@@ -50,6 +61,10 @@ export function listTaskAssignees() {
   return client.get<{ ok: boolean; data: TaskAssignee[] }>('/tasks/assignees');
 }
 
+export function listSopTemplates() {
+  return client.get<{ ok: boolean; data: SopTemplate[] }>('/tasks/sop-templates');
+}
+
 export function createTask(body: {
   title: string;
   alertId?: string;
@@ -59,6 +74,8 @@ export function createTask(body: {
   dueAt?: string;
   notes?: string;
   status?: TaskStatus;
+  sopTemplateId?: string;
+  priority?: TaskPriority;
 }) {
   return client.post<{ ok: boolean; data: Task }>('/tasks', body);
 }
@@ -70,6 +87,7 @@ export function createTaskFromAlert(
     notes?: string;
     objectId?: string;
     investigationId?: string;
+    sopTemplateId?: string;
   }
 ) {
   return client.post<{ ok: boolean; data: Task }>(`/tasks/from-alert/${alertId}`, body || {});

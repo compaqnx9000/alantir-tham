@@ -4,7 +4,6 @@
       <CesiumGlobe ref="cesiumGlobeRef" @ready="onViewerReady" />
       <BasemapController v-if="viewer" :viewer="viewer" />
       <AreaLayer v-if="viewer" :viewer="viewer" />
-      <SatelliteLayer v-if="viewer" :viewer="viewer" />
       <MilitaryBasesLayer v-if="viewer" :viewer="viewer" />
       <EarthquakesLayer v-if="viewer" :viewer="viewer" />
       <PortsLayer v-if="viewer" :viewer="viewer" />
@@ -274,6 +273,7 @@
       <IotTelemetryPanel :open="iot.panelOpen" @close="iot.closePanel()" />
       <TracksPanel :open="tracks.panelOpen" @close="tracks.closePanel()" />
       <AlertsFeedPanel :open="alerts.panelOpen" @close="alerts.closePanel()" />
+      <WatchlistPanel />
       <AreasPanel :open="areas.panelOpen" @close="areas.closePanel()" />
       <AiChatPanel :open="ai.panelOpen" @close="ai.closePanel()" />
       <TasksPanel :open="tasksUi.panelOpen" @close="tasksUi.closePanel()" />
@@ -331,6 +331,7 @@ import LiveWebcamsPanel from '@/components/LiveWebcamsPanel.vue';
 import IotTelemetryPanel from '@/components/IotTelemetryPanel.vue';
 import TracksPanel from '@/components/TracksPanel.vue';
 import AlertsFeedPanel from '@/components/AlertsFeedPanel.vue';
+import WatchlistPanel from '@/components/WatchlistPanel.vue';
 import AreasPanel from '@/components/AreasPanel.vue';
 import AiChatPanel from '@/components/AiChatPanel.vue';
 import TasksPanel from '@/components/TasksPanel.vue';
@@ -344,6 +345,7 @@ import { useSelectionSetStore } from '@/stores/selectionSet';
 import { useIotStore } from '@/stores/iot';
 import { useTrackStore } from '@/stores/tracks';
 import { useAlertsStore } from '@/stores/alerts';
+import { useWatchlistStore } from '@/stores/watchlist';
 import { useMissionClockStore } from '@/stores/missionClock';
 import { useRightDockStore } from '@/stores/rightDock';
 import { useAreasStore } from '@/stores/areas';
@@ -355,7 +357,6 @@ import { isEmptyMapState, type CopViewState } from '@/utils/copView';
 import CesiumGlobe from '@/components/CesiumGlobe.vue';
 import BasemapController from '@/components/BasemapController.vue';
 import AreaLayer from '@/components/AreaLayer.vue';
-import SatelliteLayer from '@/components/SatelliteLayer.vue';
 import CountryPickLayer from '@/components/CountryPickLayer.vue';
 import CountryIntelPanel from '@/components/CountryIntelPanel.vue';
 import RightDockHost from '@/components/RightDockHost.vue';
@@ -408,6 +409,7 @@ const selectionSet = useSelectionSetStore();
 const iot = useIotStore();
 const tracks = useTrackStore();
 const alerts = useAlertsStore();
+const watchlist = useWatchlistStore();
 const mission = useMissionClockStore();
 const rightDock = useRightDockStore();
 const clockMenuOpen = ref(false);
@@ -603,6 +605,7 @@ type ModuleId =
   | 'areas'
   | 'ai'
   | 'tasks'
+  | 'watchlist'
   | 'geo_analysis';
 
 function onOpenModule(id: ModuleId) {
@@ -662,6 +665,7 @@ function stripQueryKey(key: string) {
 
 watchPanelQuery('iot', () => cop.open('iot'), () => iot.panelOpen, () => stripQueryKey('iot'));
 watchPanelQuery('alerts', () => cop.open('alerts'), () => alerts.panelOpen, () => stripQueryKey('alerts'));
+watchPanelQuery('watchlist', () => cop.open('watchlist'), () => watchlist.panelOpen, () => stripQueryKey('watchlist'));
 watchPanelQuery('areas', () => cop.open('areas'), () => areas.panelOpen, () => stripQueryKey('areas'));
 watchPanelQuery('ai', () => cop.open('ai'), () => ai.panelOpen, () => stripQueryKey('ai'));
 watchPanelQuery('tracks', () => cop.open('tracks'), () => tracks.panelOpen, () => stripQueryKey('tracks'));

@@ -59,7 +59,11 @@ async function handleLogin() {
         : '/globe';
     await router.push(redirect || '/globe');
   } catch (err: any) {
-    error.value = err.response?.data?.message || '登录失败，请检查用户名或密码';
+    if (err.code === 'ECONNABORTED' || /timeout/i.test(String(err.message || ''))) {
+      error.value = '连接超时，请重试（网络较慢时可能需要多试一次）';
+    } else {
+      error.value = err.response?.data?.message || '登录失败，请检查用户名或密码';
+    }
   } finally {
     loading.value = false;
   }

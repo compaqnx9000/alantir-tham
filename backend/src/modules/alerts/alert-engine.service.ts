@@ -3,6 +3,7 @@ import { createEvent } from './events.service';
 import { createAlert, getAlertDetails } from './alerts.service';
 import { listRules, type AlertRule } from './alert-rules.service';
 import { broadcast } from '../websocket/websocket.service';
+import { recordWatchlistHitsFromAlert } from '../watchlists/watchlists.service';
 
 interface TrackPoint {
   id: string;
@@ -143,20 +144,52 @@ async function emitGeoAlert(opts: {
 
   const alert = await createAlert(event.id, opts.rule.id, opts.rule.severity);
   const details = await getAlertDetails(alert.id);
-  broadcast(
-    'alert:new',
-    details || {
-      ...alert,
-      rule_name: opts.rule.name,
-      rule_type: opts.rule.rule_type,
-      event_type: event.event_type,
-      description: event.description,
-      event_lat: opts.lat,
-      event_lng: opts.lon,
-      area_id: opts.areaId || null,
-      rule_area_id: opts.areaId || null,
+  const payload = details || {
+    ...alert,
+    rule_name: opts.rule.name,
+    rule_type: opts.rule.rule_type,
+    event_type: event.event_type,
+    description: event.description,
+    event_lat: opts.lat,
+    event_lng: opts.lon,
+    area_id: opts.areaId || null,
+    rule_area_id: opts.areaId || null,
+  };
+  broadcast('alert:new', payload);
+
+  try {
+    const objectIds: string[] = [];
+    const p = opts.payload || {};
+    if (p.object_id) objectIds.push(String(p.object_id));
+    if (p.peer_object_id) objectIds.push(String(p.peer_object_id));
+    if (details?.area_object_id) objectIds.push(String(details.area_object_id));
+    if (opts.platformId) {
+      const alias = await pool.query(
+        `SELECT object_id FROM object_aliases
+         WHERE scheme IN ('platform', 'mmsi') AND value = $1
+         LIMIT 1`,
+        [String(opts.platformId)]
+      );
+      if (alias.rows[0]?.object_id) objectIds.push(String(alias.rows[0].object_id));
     }
-  );
+    await recordWatchlistHitsFromAlert({
+      alertId: alert.id,
+      ruleId: opts.rule.id,
+      areaId: opts.areaId || null,
+      objectIds,
+      summary: opts.description,
+      detail: {
+        eventType: opts.eventType,
+        ruleName: opts.rule.name,
+        severity: opts.rule.severity,
+        lon: opts.lon,
+        lat: opts.lat,
+      },
+    });
+  } catch (err: any) {
+    console.warn('[alert-engine] watchlist hit failed', err?.message || err);
+  }
+
   return alert;
 }
 
@@ -800,6 +833,17 @@ export async function evaluateIotData(data: IotData) {
         area_id: null,
         rule_area_id: rule.area_id,
       });
+      try {
+        await recordWatchlistHitsFromAlert({
+          alertId: alert.id,
+          ruleId: rule.id,
+          areaId: rule.area_id || null,
+          summary: event.description || rule.name,
+          detail: { eventType: 'iot_threshold', path, value },
+        });
+      } catch (err: any) {
+        console.warn('[alert-engine] watchlist hit (iot) failed', err?.message || err);
+      }
     }
   }
 }

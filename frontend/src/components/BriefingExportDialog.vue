@@ -7,7 +7,13 @@
       @keydown.esc.prevent="emit('close')"
     >
       <div class="brief-backdrop" @click="emit('close')" />
-      <div class="brief-box" role="dialog" aria-modal="true" :aria-label="t('briefing.title')">
+      <div
+        class="brief-box"
+        v-draggable-panel
+        role="dialog"
+        aria-modal="true"
+        :aria-label="t('briefing.title')"
+      >
         <header class="brief-head">
           <div>
             <span class="gotham-label">{{ t('briefing.title') }}</span>
@@ -23,6 +29,10 @@
           <div v-else-if="error" class="muted err">{{ error }}</div>
           <template v-else>
             <p v-if="aiStatus" class="ai-status" :class="{ warn: aiDegraded }">{{ aiStatus }}</p>
+            <p v-if="mapStatus" class="map-status" :class="{ warn: !mapImage }">{{ mapStatus }}</p>
+            <figure v-if="mapImage" class="map-preview">
+              <img :src="mapImage" :alt="t('briefing.mapSection')" />
+            </figure>
             <pre class="preview gotham-mono">{{ markdown }}</pre>
           </template>
         </div>
@@ -60,10 +70,15 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/composables/useI18n';
 import { useInvestigationStore } from '@/stores/investigation';
 import { useAuthStore } from '@/stores/auth';
+import { useViewPresetsStore } from '@/stores/viewPresets';
 import { analyzeInvestigation } from '@/api/ai';
 import { getAlertsForObject } from '@/api/alerts';
 import { findNearbyByObjectId } from '@/api/objects';
 import { listTasks } from '@/api/tasks';
+import {
+  listInvestigationActivity,
+  type InvestigationActivity,
+} from '@/api/investigations';
 import type { Alert } from '@/types/alert';
 import type { Task } from '@/api/tasks';
 import {
@@ -71,10 +86,13 @@ import {
   buildBriefingHtml,
   buildBriefingMarkdown,
   buildInvestigationAiContext,
+  type BriefingCameraSummary,
   type BriefingLabels,
   type BriefingNearbyItem,
 } from '@/utils/buildBriefing';
-import { downloadText } from '@/utils/downloadText';
+import { captureCamera } from '@/utils/copView';
+import { downloadDataUrl, downloadText } from '@/utils/downloadText';
+import { captureGlobeScreenshot } from '@/utils/globeScreenshot';
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
@@ -82,6 +100,7 @@ const emit = defineEmits<{ (e: 'close'): void }>();
 const { t, locale } = useI18n();
 const investigation = useInvestigationStore();
 const auth = useAuthStore();
+const viewPresets = useViewPresetsStore();
 
 const loading = ref(false);
 const loadingHint = ref('');
@@ -92,6 +111,9 @@ const shareUrl = ref('');
 const copied = ref(false);
 const aiStatus = ref('');
 const aiDegraded = ref(false);
+const mapImage = ref<string | null>(null);
+const mapStatus = ref('');
+const cameraSummary = ref<BriefingCameraSummary | null>(null);
 
 const caseTitle = computed(() => investigation.active?.title || '—');
 
@@ -106,10 +128,15 @@ function labels(): BriefingLabels {
     status: t('briefing.fieldStatus'),
     notes: t('briefing.fieldNotes'),
     aiSection: t('briefing.aiSection'),
+    mapSection: t('briefing.mapSection'),
+    mapMissing: t('briefing.mapMissing'),
+    mapNote: t('briefing.mapNote'),
+    cameraLine: t('briefing.cameraLine'),
     pinsSection: t('briefing.pinsSection'),
     nearbySection: t('briefing.nearbySection'),
     alertsSection: t('briefing.alertsSection'),
     tasksSection: t('briefing.tasksSection'),
+    activitySection: t('briefing.activitySection'),
     none: t('briefing.none'),
     shareLink: t('briefing.shareLink'),
     openTasks: t('briefing.openTasks'),
@@ -245,6 +272,9 @@ async function rebuild(opts?: { withAi?: boolean }) {
     markdown.value = '';
     html.value = '';
     shareUrl.value = '';
+    mapImage.value = null;
+    mapStatus.value = '';
+    cameraSummary.value = null;
     return;
   }
   loading.value = true;
@@ -253,6 +283,7 @@ async function rebuild(opts?: { withAi?: boolean }) {
   copied.value = false;
   aiStatus.value = '';
   aiDegraded.value = false;
+  mapStatus.value = '';
   try {
     if (!investigation.objects.length) {
       await investigation.refresh();
@@ -261,10 +292,28 @@ async function rebuild(opts?: { withAi?: boolean }) {
     const pinnedIds = objects.map((o) => o.objectId);
 
     loadingHint.value = t('briefing.loadingEvidence');
-    const [{ alerts, tasks }, nearby] = await Promise.all([
+    const [{ alerts, tasks }, nearby, activity] = await Promise.all([
       loadCaseScopedEvidence(pinnedIds),
       loadNearbyAroundPins(objects),
+      listInvestigationActivity(inv.id, 60)
+        .then((r) => r.data?.data || [])
+        .catch(() => [] as InvestigationActivity[]),
     ]);
+
+    loadingHint.value = t('briefing.loadingMap');
+    const viewer = viewPresets.viewer;
+    const cam = viewer ? captureCamera(viewer) : null;
+    cameraSummary.value = cam
+      ? {
+          lon: cam.lon,
+          lat: cam.lat,
+          heightKm: Math.max(0, cam.height / 1000),
+        }
+      : null;
+    mapImage.value = viewer ? await captureGlobeScreenshot(viewer) : null;
+    mapStatus.value = mapImage.value
+      ? t('briefing.mapCaptured')
+      : t('briefing.mapMissing');
 
     shareUrl.value = buildShareUrl(inv.id);
 
@@ -278,6 +327,7 @@ async function rebuild(opts?: { withAi?: boolean }) {
           nearby,
           alerts,
           tasks,
+          activity,
         });
         const res = await analyzeInvestigation(ctx);
         aiNarrative = String(res.data?.result || '').trim();
@@ -301,6 +351,9 @@ async function rebuild(opts?: { withAi?: boolean }) {
       alerts,
       tasks,
       nearby,
+      activity,
+      mapImageDataUrl: mapImage.value,
+      camera: cameraSummary.value,
       aiNarrative: aiNarrative || undefined,
       shareUrl: shareUrl.value,
       operator: auth.user?.displayName || auth.user?.username || undefined,
@@ -348,6 +401,9 @@ function dlMd() {
     markdown.value,
     'text/markdown;charset=utf-8'
   );
+  if (mapImage.value) {
+    downloadDataUrl(briefingFilename(investigation.active.title, 'jpg'), mapImage.value);
+  }
 }
 
 function dlHtml() {
@@ -461,6 +517,32 @@ watch(
 
 .ai-status.warn {
   color: #d4a017;
+}
+
+.map-status {
+  margin: 0 0 0.45rem;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: #5ec8c8;
+}
+
+.map-status.warn {
+  color: #8b8790;
+}
+
+.map-preview {
+  margin: 0 0 0.65rem;
+  padding: 0;
+}
+
+.map-preview img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  background: #000;
 }
 
 .preview {

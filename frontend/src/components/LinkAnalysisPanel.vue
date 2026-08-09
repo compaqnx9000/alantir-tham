@@ -74,6 +74,23 @@
         </div>
       </div>
 
+      <div class="sec">
+        <div class="sec-label">
+          {{ t('links.minConfidence') }}
+          <span class="conf-pct gotham-mono">{{ confPctLabel }}</span>
+        </div>
+        <input
+          class="conf-range"
+          type="range"
+          min="0"
+          max="100"
+          step="5"
+          :value="Math.round(links.minConfidence * 100)"
+          @input="onMinConfidence(($event.target as HTMLInputElement).value)"
+        />
+        <p class="hint">{{ t('links.minConfidenceHint') }}</p>
+      </div>
+
       <div class="sec actions-row">
         <button type="button" class="act" :disabled="!links.centerId || links.loading" @click="runExpand">
           {{ links.loading ? t('links.expanding') : t('links.expand') }}
@@ -130,6 +147,11 @@
             <span class="rel gotham-mono">{{ row.relLabel }}</span>
             <span class="dir">{{ row.dir }}</span>
             <span class="name">{{ row.name }}</span>
+            <span
+              v-if="row.confidence != null"
+              class="conf gotham-mono"
+              :title="t('links.confidence')"
+            >{{ Math.round(row.confidence * 100) }}%</span>
             <span class="otype gotham-mono">{{ typeLabel(row.type) }}</span>
           </button>
         </template>
@@ -298,7 +320,13 @@ type NeighborRow = {
   dir: string;
   objectId: string;
   hop: number;
+  confidence?: number;
 };
+
+const confPctLabel = computed(() => {
+  const pct = Math.round(links.minConfidence * 100);
+  return pct <= 0 ? t('links.minConfidenceOff') : `${pct}%`;
+});
 
 const neighborRows = computed(() => {
   void locale.value;
@@ -319,16 +347,16 @@ const neighborRows = computed(() => {
     if (seen.has(objectId)) continue;
     seen.add(objectId);
 
-    let best: { rel: string; dir: string; edgeId: string } | null = null;
+    let best: { rel: string; dir: string; edgeId: string; confidence?: number } | null = null;
     for (const e of links.edges) {
       const srcHop = hops.get(e.source) ?? 99;
       const dstHop = hops.get(e.target) ?? 99;
       if (e.source === n.id && dstHop === hop - 1) {
-        best = { rel: e.label, dir: '←', edgeId: e.id };
+        best = { rel: e.label, dir: '←', edgeId: e.id, confidence: e.confidence };
         break;
       }
       if (e.target === n.id && srcHop === hop - 1) {
-        best = { rel: e.label, dir: '→', edgeId: e.id };
+        best = { rel: e.label, dir: '→', edgeId: e.id, confidence: e.confidence };
         break;
       }
     }
@@ -343,6 +371,10 @@ const neighborRows = computed(() => {
       dir: best?.dir || '·',
       objectId,
       hop,
+      confidence:
+        best?.confidence != null && Number.isFinite(best.confidence)
+          ? best.confidence
+          : undefined,
     });
   }
 
@@ -394,6 +426,13 @@ function onDepth(d: number) {
 function onToggleRel(rel: string) {
   links.toggleRelType(rel);
   void links.expand();
+}
+
+function onMinConfidence(raw: string) {
+  const pct = Number(raw);
+  links.setMinConfidence(Number.isFinite(pct) ? pct / 100 : 0);
+  void links.expand();
+  if (links.pathToId) void links.findPath();
 }
 
 function runExpand() {
@@ -740,11 +779,29 @@ watch(
   color: #e8e8e8;
 }
 
+.nbr .conf {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: #8a9a8e;
+}
+
 .nbr .otype,
 .path-hop .otype {
   flex-shrink: 0;
   font-size: 10px;
   color: #6a707a;
+}
+
+.conf-pct {
+  margin-left: 0.35rem;
+  color: #5ec8c8;
+  font-weight: 400;
+}
+
+.conf-range {
+  width: 100%;
+  margin: 0.25rem 0 0;
+  accent-color: #5ec8c8;
 }
 
 .path-list {

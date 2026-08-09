@@ -49,6 +49,20 @@
           </div>
           <div class="badges">
             <span
+              v-if="task.priority && task.priority !== 'normal'"
+              class="prio"
+              :class="task.priority"
+            >
+              {{ priorityLabel(task.priority) }}
+            </span>
+            <span
+              v-if="task.escalatedAt"
+              class="escalated"
+              :title="task.escalatedAt"
+            >
+              {{ t('tasksPanel.escalated') }}
+            </span>
+            <span
               v-if="slaLabel(task)"
               class="sla"
               :class="slaClass(task)"
@@ -200,6 +214,12 @@ function slaClass(task: Task) {
 function slaLabel(task: Task) {
   void locale.value;
   return formatSlaBadgeLabel(taskSlaState(task), task.dueAt, t);
+}
+
+function priorityLabel(p: string) {
+  void locale.value;
+  const key = `tasksPanel.prio.${p}`;
+  return t(key, p.toUpperCase());
 }
 
 function sopDone(task: Task) {
@@ -395,11 +415,34 @@ watch(
   margin-top: 0.3rem;
 }
 
+.prio,
+.escalated,
 .sla {
   font-size: 10px;
   padding: 0.1rem 0.35rem;
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #8b8790;
+}
+
+.prio.high {
+  color: #e8c84a;
+  border-color: rgba(232, 200, 74, 0.45);
+}
+
+.prio.critical {
+  color: #e07a5f;
+  border-color: rgba(224, 122, 95, 0.5);
+}
+
+.prio.low {
+  color: #6a707a;
+}
+
+.escalated {
+  color: #e07a5f;
+  border-color: rgba(224, 122, 95, 0.55);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .sla.ok {

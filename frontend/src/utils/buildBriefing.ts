@@ -1,4 +1,4 @@
-import type { Investigation, InvestigationObject } from '@/api/investigations';
+import type { Investigation, InvestigationActivity, InvestigationObject } from '@/api/investigations';
 import type { Task } from '@/api/tasks';
 import type { Alert } from '@/types/alert';
 
@@ -21,14 +21,25 @@ export interface BriefingLabels {
   status: string;
   notes: string;
   aiSection: string;
+  mapSection: string;
+  mapMissing: string;
+  mapNote: string;
+  cameraLine: string;
   pinsSection: string;
   nearbySection: string;
   alertsSection: string;
   tasksSection: string;
+  activitySection: string;
   none: string;
   shareLink: string;
   openTasks: string;
   openAlerts: string;
+}
+
+export interface BriefingCameraSummary {
+  lon: number;
+  lat: number;
+  heightKm: number;
 }
 
 export interface BriefingInput {
@@ -37,6 +48,10 @@ export interface BriefingInput {
   alerts: Alert[];
   tasks: Task[];
   nearby?: BriefingNearbyItem[];
+  activity?: InvestigationActivity[];
+  /** data:image/... COP snapshot for HTML/print. */
+  mapImageDataUrl?: string | null;
+  camera?: BriefingCameraSummary | null;
   aiNarrative?: string;
   shareUrl: string;
   operator?: string;
@@ -69,6 +84,10 @@ function fmtDist(m: number) {
   return `${Math.round(m)} m`;
 }
 
+function fmtCamera(cam: BriefingCameraSummary) {
+  return `${cam.lat.toFixed(4)}, ${cam.lon.toFixed(4)} · ${cam.heightKm.toFixed(0)} km`;
+}
+
 export function buildBriefingMarkdown(input: BriefingInput, labels: BriefingLabels): string {
   const at = input.generatedAt || new Date();
   const inv = input.investigation;
@@ -86,6 +105,17 @@ export function buildBriefingMarkdown(input: BriefingInput, labels: BriefingLabe
   lines.push(`- ID: ${inv.id}`);
   if (inv.notes?.trim()) {
     lines.push(`- ${labels.notes}: ${inv.notes.trim()}`);
+  }
+  lines.push('');
+
+  lines.push(`## ${labels.mapSection}`);
+  if (input.camera) {
+    lines.push(`- ${labels.cameraLine}: ${fmtCamera(input.camera)}`);
+  }
+  if (input.mapImageDataUrl) {
+    lines.push(`- ${labels.mapNote}`);
+  } else {
+    lines.push(`- ${labels.mapMissing}`);
   }
   lines.push('');
 
@@ -149,6 +179,20 @@ export function buildBriefingMarkdown(input: BriefingInput, labels: BriefingLabe
     }
   }
   lines.push('');
+
+  const activity = input.activity || [];
+  lines.push(`## ${labels.activitySection} (${activity.length})`);
+  if (!activity.length) {
+    lines.push(`- ${labels.none}`);
+  } else {
+    for (const a of activity.slice(0, 40)) {
+      const who = a.actorUsername || '—';
+      const body = (a.body || '').trim().replace(/\s+/g, ' ').slice(0, 240);
+      lines.push(`- [${a.kind}] ${who} · ${fmtTime(a.createdAt)}${body ? ` — ${body}` : ''}`);
+    }
+  }
+  lines.push('');
+
   lines.push(`## ${labels.shareLink}`);
   lines.push(input.shareUrl);
   lines.push('');
@@ -177,6 +221,28 @@ export function buildBriefingHtml(input: BriefingInput, labels: BriefingLabels):
     // wrap consecutive li
     .replace(/(<li>[\s\S]*?<\/li>\n?)+/g, (block) => `<ul>${block}</ul>`);
 
+  const mapBlock = input.mapImageDataUrl
+    ? `<figure class="map-shot"><img src="${input.mapImageDataUrl}" alt="${esc(labels.mapSection)}" /><figcaption>${esc(labels.mapSection)}${
+        input.camera ? ` — ${esc(fmtCamera(input.camera))}` : ''
+      }</figcaption></figure>`
+    : '';
+
+  // Insert COP shot after the case-section h2 when present.
+  let htmlBody = body;
+  if (mapBlock) {
+    const caseH2 = `## ${labels.caseSection}`;
+    // body already converted; find first </h2> after case heading text
+    const needle = `<h2>${esc(labels.caseSection)}</h2>`;
+    const idx = htmlBody.indexOf(needle);
+    if (idx >= 0) {
+      const at = idx + needle.length;
+      htmlBody = htmlBody.slice(0, at) + mapBlock + htmlBody.slice(at);
+    } else {
+      void caseH2;
+      htmlBody = mapBlock + htmlBody;
+    }
+  }
+
   return `<!DOCTYPE html>
 <html lang="zh">
 <head>
@@ -191,21 +257,26 @@ export function buildBriefingHtml(input: BriefingInput, labels: BriefingLabels):
   p { margin: 0.25rem 0; }
   .indent { margin: 0 0 0.35rem 1.2rem; color: #8b8790; font-size: 12px; }
   strong { color: #e8e2d2; }
+  .map-shot { margin: 0.75rem 0 1rem; padding: 0; }
+  .map-shot img { display: block; width: 100%; max-width: 960px; border: 1px solid rgba(232,226,210,0.18); border-radius: 4px; background: #000; }
+  .map-shot figcaption { margin-top: 0.35rem; font-size: 11px; color: #8b8790; letter-spacing: 0.04em; }
   @media print {
     body { background: #fff; color: #111; padding: 1rem; }
     h1 { color: #8a6a00; }
     h2 { color: #0a7a4a; border-color: #ccc; }
     .indent { color: #444; }
+    .map-shot figcaption { color: #444; }
+    .map-shot img { max-width: 100%; break-inside: avoid; }
   }
 </style>
 </head>
 <body>
-${body}
+${htmlBody}
 </body>
 </html>`;
 }
 
-export function briefingFilename(title: string, ext: 'md' | 'html') {
+export function briefingFilename(title: string, ext: 'md' | 'html' | 'jpg') {
   const slug = (title || 'briefing')
     .replace(/[^\w\u4e00-\u9fff\-]+/g, '_')
     .replace(/_+/g, '_')
@@ -221,6 +292,7 @@ export function buildInvestigationAiContext(input: {
   nearby: BriefingNearbyItem[];
   alerts: Alert[];
   tasks: Task[];
+  activity?: InvestigationActivity[];
 }) {
   const openAlerts = input.alerts
     .filter((a) => a.status === 'new' || a.status === 'ack')
@@ -240,6 +312,12 @@ export function buildInvestigationAiContext(input: {
       title: t.title,
       dueAt: t.dueAt || null,
     }));
+  const activity = (input.activity || []).slice(0, 20).map((a) => ({
+    kind: a.kind,
+    who: a.actorUsername,
+    body: (a.body || '').slice(0, 160),
+    at: a.createdAt,
+  }));
   return {
     case: {
       id: input.investigation.id,
@@ -264,5 +342,6 @@ export function buildInvestigationAiContext(input: {
     })),
     alerts: openAlerts,
     tasks: openTasks,
+    activity,
   };
 }

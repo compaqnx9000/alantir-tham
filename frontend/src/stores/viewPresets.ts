@@ -6,6 +6,13 @@ import {
   captureCopView,
   type CopViewState,
 } from '@/utils/copView';
+import {
+  createSharedView,
+  deleteSharedView,
+  listSharedViews,
+  type SharedView,
+  type ViewVisibility,
+} from '@/api/views';
 
 const LS_KEY = 'sa.cop.viewPresets.v1';
 
@@ -14,6 +21,9 @@ export interface ViewPreset {
   name: string;
   createdAt: string;
   state: CopViewState;
+  source?: 'local' | 'server';
+  visibility?: ViewVisibility;
+  ownerName?: string | null;
 }
 
 function loadLocal(): ViewPreset[] {
@@ -37,12 +47,16 @@ function saveLocal(list: ViewPreset[]) {
 }
 
 export const useViewPresetsStore = defineStore('viewPresets', () => {
-  const presets = ref<ViewPreset[]>(loadLocal());
+  const presets = ref<ViewPreset[]>(
+    loadLocal().map((p) => ({ ...p, source: 'local' as const }))
+  );
+  const serverViews = ref<SharedView[]>([]);
   const viewer = shallowRef<any>(null);
   const sceneMode = ref<SceneModeKey>('3d');
   const setSceneModeFn = shallowRef<((m: SceneModeKey) => void) | null>(null);
   const lastMsg = ref('');
   const lastErr = ref(false);
+  const serverBusy = ref(false);
 
   function registerViewer(
     v: any,
@@ -93,37 +107,95 @@ export const useViewPresetsStore = defineStore('viewPresets', () => {
       name: title,
       createdAt: new Date().toISOString(),
       state,
+      source: 'local',
     };
     presets.value = [row, ...presets.value].slice(0, 40);
-    saveLocal(presets.value);
+    saveLocal(presets.value.filter((p) => p.source !== 'server'));
     lastErr.value = false;
     lastMsg.value = 'saved';
     return row;
   }
 
+  async function refreshServerViews() {
+    try {
+      const res = await listSharedViews();
+      serverViews.value = res.data?.data || [];
+    } catch {
+      serverViews.value = [];
+    }
+  }
+
+  async function saveServerPreset(
+    name: string,
+    visibility: ViewVisibility = 'private'
+  ): Promise<SharedView | null> {
+    const state = capture();
+    if (!state) {
+      lastErr.value = true;
+      lastMsg.value = 'no viewer';
+      return null;
+    }
+    serverBusy.value = true;
+    try {
+      const title = String(name || '').trim().slice(0, 80) || `View ${Date.now()}`;
+      const res = await createSharedView({ name: title, state, visibility });
+      const row = res.data?.data || null;
+      await refreshServerViews();
+      lastErr.value = !row;
+      lastMsg.value = row ? 'saved-server' : 'failed';
+      return row;
+    } catch {
+      lastErr.value = true;
+      lastMsg.value = 'failed';
+      return null;
+    } finally {
+      serverBusy.value = false;
+    }
+  }
+
+  async function removeServerPreset(id: string) {
+    serverBusy.value = true;
+    try {
+      await deleteSharedView(id);
+      await refreshServerViews();
+    } catch {
+      lastErr.value = true;
+      lastMsg.value = 'failed';
+    } finally {
+      serverBusy.value = false;
+    }
+  }
+
   function removePreset(id: string) {
     presets.value = presets.value.filter((p) => p.id !== id);
-    saveLocal(presets.value);
+    saveLocal(presets.value.filter((p) => p.source !== 'server'));
   }
 
   function applyPreset(id: string): boolean {
-    const row = presets.value.find((p) => p.id === id);
-    if (!row) return false;
-    return apply(row.state, true);
+    const local = presets.value.find((p) => p.id === id);
+    if (local) return apply(local.state, true);
+    const remote = serverViews.value.find((p) => p.id === id);
+    if (remote) return apply(remote.state as CopViewState, true);
+    return false;
   }
 
   return {
     presets,
+    serverViews,
     viewer,
     sceneMode,
     lastMsg,
     lastErr,
+    serverBusy,
     registerViewer,
     setSceneModeKey,
     capture,
     apply,
     savePreset,
+    saveServerPreset,
     removePreset,
+    removeServerPreset,
     applyPreset,
+    refreshServerViews,
   };
 });

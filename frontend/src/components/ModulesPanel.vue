@@ -147,6 +147,7 @@ export type ModuleId =
   | 'areas'
   | 'ai'
   | 'tasks'
+  | 'watchlist'
   | 'geo_analysis';
 
 defineProps<{ open: boolean }>();
@@ -166,6 +167,12 @@ const modules = computed(() => {
       id: 'alerts' as const,
       title: t('modules.alerts'),
       desc: t('modules.alertsDesc'),
+      cat: 'ops' as const,
+    },
+    {
+      id: 'watchlist' as const,
+      title: t('modules.watchlist'),
+      desc: t('modules.watchlistDesc'),
       cat: 'ops' as const,
     },
     {

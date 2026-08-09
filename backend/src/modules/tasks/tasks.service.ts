@@ -13,6 +13,10 @@ import {
   type SopStepProgress,
 } from '../sop/sop.service';
 import { listUsers } from '../users/users.service';
+import {
+  priorityFromSeverity,
+  type TaskPriority,
+} from './sla-escalation.service';
 
 export type TaskStatus = 'open' | 'in_progress' | 'done' | 'cancelled';
 
@@ -29,6 +33,8 @@ export interface TaskRow {
   notes: string;
   sopTemplateId: string | null;
   sopProgress: SopStepProgress[];
+  priority: TaskPriority;
+  escalatedAt: string | null;
   createdAt: string;
   updatedAt: string;
   alertRuleName?: string | null;
@@ -60,6 +66,9 @@ function slaStateFor(dueAt: string | null, status: TaskStatus): TaskRow['slaStat
 function mapTask(row: any): TaskRow {
   const dueAt = row.due_at ?? null;
   const status = row.status as TaskStatus;
+  const priority = (['low', 'normal', 'high', 'critical'].includes(row.priority)
+    ? row.priority
+    : 'normal') as TaskPriority;
   return {
     id: row.id,
     alertId: row.alert_id ?? null,
@@ -73,6 +82,8 @@ function mapTask(row: any): TaskRow {
     notes: row.notes || '',
     sopTemplateId: row.sop_template_id ?? null,
     sopProgress: normalizeProgress(row.sop_progress),
+    priority,
+    escalatedAt: row.escalated_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     alertRuleName: row.alert_rule_name ?? null,
@@ -168,17 +179,31 @@ export async function createTask(input: {
   status?: TaskStatus;
   sopTemplateId?: string | null;
   sopProgress?: SopStepProgress[];
+  priority?: TaskPriority | null;
 }): Promise<TaskRow> {
   const title = String(input.title || '').trim();
   if (!title) throw new Error('title is required');
 
-  const progress = input.sopProgress || [];
+  let tplId = input.sopTemplateId || null;
+  let progress = input.sopProgress || [];
+  if ((!progress || !progress.length) && tplId) {
+    const tpl = await getSopTemplate(tplId);
+    progress = progressFromTemplate(tpl);
+  } else if (!progress.length && !tplId) {
+    // optional: leave empty for ad-hoc tasks
+  }
+
+  const priority =
+    input.priority && ['low', 'normal', 'high', 'critical'].includes(input.priority)
+      ? input.priority
+      : 'normal';
+
   const res = await pool.query(
     `INSERT INTO tasks (
        alert_id, object_id, investigation_id, title, status, assignee, due_at, notes,
-       sop_template_id, sop_progress
+       sop_template_id, sop_progress, priority
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
      RETURNING *`,
     [
       input.alertId || null,
@@ -189,8 +214,9 @@ export async function createTask(input: {
       input.assignee || null,
       input.dueAt || null,
       input.notes || '',
-      input.sopTemplateId || null,
+      tplId,
       JSON.stringify(progress),
+      priority,
     ]
   );
   return (await getTask(res.rows[0].id))!;
@@ -259,6 +285,7 @@ export async function createTaskFromAlert(
     status: 'open',
     sopTemplateId: tpl?.id || null,
     sopProgress,
+    priority: priorityFromSeverity(Number(alert.severity) || 3),
   });
 
   try {
@@ -305,6 +332,7 @@ export async function updateTask(
     objectId?: string | null;
     investigationId?: string | null;
     sopProgress?: SopStepProgress[];
+    priority?: TaskPriority;
   }
 ): Promise<TaskRow | null> {
   const cur = await getTask(id);
@@ -316,6 +344,10 @@ export async function updateTask(
 
   const progress =
     patch.sopProgress !== undefined ? patch.sopProgress : cur.sopProgress;
+  const priority =
+    patch.priority && ['low', 'normal', 'high', 'critical'].includes(patch.priority)
+      ? patch.priority
+      : cur.priority;
 
   const res = await pool.query(
     `UPDATE tasks
@@ -327,6 +359,7 @@ export async function updateTask(
          object_id = $7,
          investigation_id = $8,
          sop_progress = $9::jsonb,
+         priority = $10,
          updated_at = NOW()
      WHERE id = $1
      RETURNING id`,
@@ -340,6 +373,7 @@ export async function updateTask(
       patch.objectId !== undefined ? patch.objectId : cur.objectId,
       patch.investigationId !== undefined ? patch.investigationId : cur.investigationId,
       JSON.stringify(progress),
+      priority,
     ]
   );
   if (!res.rows[0]) return null;

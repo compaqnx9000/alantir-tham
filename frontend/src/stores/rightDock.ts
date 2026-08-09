@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 
-export type RightDockPanelId = 'object' | 'intel' | 'links';
+export type RightDockPanelId = 'object' | 'intel' | 'links' | 'investigation' | 'watchlist';
 
 type DockEntry = {
   open: boolean;
@@ -25,12 +25,16 @@ const DEFAULT_TITLES: Record<RightDockPanelId, string> = {
   object: '对象',
   intel: 'INTEL',
   links: '关联',
+  investigation: '调查',
+  watchlist: '观察',
 };
 
 const DEFAULT_FLOAT: Record<RightDockPanelId, FloatRect> = {
   object: { x: 24, y: 72, w: 400, h: 640 },
   intel: { x: 48, y: 48, w: 500, h: 720 },
   links: { x: 72, y: 96, w: 440, h: 680 },
+  investigation: { x: 56, y: 64, w: 500, h: 720 },
+  watchlist: { x: 40, y: 80, w: 400, h: 640 },
 };
 
 function overlapRatio(a: FloatRect, b: FloatRect) {
@@ -51,10 +55,16 @@ export const useRightDockStore = defineStore('rightDock', () => {
     object: { open: false, docked: true, title: DEFAULT_TITLES.object },
     intel: { open: false, docked: true, title: DEFAULT_TITLES.intel },
     links: { open: false, docked: true, title: DEFAULT_TITLES.links },
+    investigation: { open: false, docked: true, title: DEFAULT_TITLES.investigation },
+    watchlist: { open: false, docked: true, title: DEFAULT_TITLES.watchlist },
   });
   const activeId = ref<RightDockPanelId | null>(null);
   /** CSS px width of the docked panel content (excludes vertical tab strip). */
   const widthPx = ref(500);
+
+  function setWidthPx(w: number) {
+    widthPx.value = Math.min(Math.max(320, Math.round(w)), 720);
+  }
   /** Vertical tab strip width when docked on the right (VS-style). */
   const tabStripPx = ref(28);
 
@@ -63,6 +73,8 @@ export const useRightDockStore = defineStore('rightDock', () => {
     object: { ...DEFAULT_FLOAT.object },
     intel: { ...DEFAULT_FLOAT.intel },
     links: { ...DEFAULT_FLOAT.links },
+    investigation: { ...DEFAULT_FLOAT.investigation },
+    watchlist: { ...DEFAULT_FLOAT.watchlist },
   });
 
   /** Merged floating tabbed window (VS-style). */
@@ -326,6 +338,7 @@ export const useRightDockStore = defineStore('rightDock', () => {
     entries,
     activeId,
     widthPx,
+    setWidthPx,
     tabStripPx,
     floatRect,
     floatGroup,

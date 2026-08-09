@@ -37,7 +37,7 @@
 
       <div class="field">
         <div class="row-between">
-          <span class="k">{{ t('overlays.dotSize') }}</span>
+          <span class="k">{{ t('overlays.symbolSize') }}</span>
           <span class="v gotham-mono">{{ settings.pixelSize }}px</span>
         </div>
         <input
@@ -130,9 +130,10 @@
       </div>
 
       <div class="sec-label legend-sec">{{ t('ports.legend') }}</div>
+      <p class="legend-hint">{{ t('ports.symbolHint') }}</p>
       <ul class="legend">
         <li v-for="it in legendItems" :key="it.id">
-          <i class="dot" :style="{ background: it.color }" />
+          <img :src="anchorSrc" alt="" class="sym" :style="{ background: it.color }" />
           <span>{{ it.label }}</span>
         </li>
       </ul>
@@ -149,10 +150,12 @@ import {
   useOverlaysStore,
 } from '@/stores/overlays';
 import { useI18n } from '@/composables/useI18n';
+import { getPortSymbolCanvas } from '@/utils/portSymbol';
 
 const { t, locale } = useI18n();
 const overlays = useOverlaysStore();
 const swatches = BASE_COLOR_SWATCHES;
+const anchorSrc = getPortSymbolCanvas().toDataURL('image/png');
 
 const settings = computed(() => overlays.portsSettings);
 const facets = computed(() => overlays.portsFacets);
@@ -573,6 +576,13 @@ function reset() {
   gap: 0.35rem 0.75rem;
 }
 
+.legend-hint {
+  margin: -0.15rem 0 0.15rem;
+  font-size: 10px;
+  color: #6a707a;
+  line-height: 1.35;
+}
+
 .legend li {
   display: flex;
   align-items: center;
@@ -581,11 +591,12 @@ function reset() {
   color: #c8c4b8;
 }
 
-.legend .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.legend .sym {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 2px;
   flex-shrink: 0;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+  image-rendering: pixelated;
 }
 </style>

@@ -12,6 +12,7 @@ import {
 import { setVesselBroadcaster } from './modules/aisstream/aisstream.service';
 import { startSatelliteBroadcast } from './modules/satellites/satellites.service';
 import { startTrackSimulation } from './modules/simulation/simulator.service';
+import { startSlaEscalationLoop } from './modules/tasks/sla-escalation.service';
 
 dotenv.config();
 
@@ -76,4 +77,5 @@ server.listen(PORT, () => {
   console.log(`Backend listening on port ${PORT} (HTTP + WebSocket)`);
   startSatelliteBroadcast(5000);
   startTrackSimulation(4000);
+  startSlaEscalationLoop(60_000);
 });

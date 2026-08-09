@@ -14,9 +14,15 @@ import simulationRouter from '../modules/simulation/simulation.controller';
 import ontologyRouter from '../modules/ontology/ontology.controller';
 import tasksRouter from '../modules/tasks/tasks.controller';
 import investigationsRouter from '../modules/investigations/investigations.controller';
+import auditRouter from '../modules/audit/audit.controller';
+import viewsRouter from '../modules/views/views.controller';
+import watchlistsRouter from '../modules/watchlists/watchlists.controller';
 
 const router = Router();
 router.use('/auth', authRouter);
+router.use('/audit', auditRouter);
+router.use('/views', viewsRouter);
+router.use('/watchlists', watchlistsRouter);
 router.use('/sensors', sensorsRouter);
 router.use('/areas', areasRouter);
 router.use('/iot', iotRouter);

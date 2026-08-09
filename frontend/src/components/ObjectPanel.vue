@@ -105,6 +105,12 @@
       </div>
 
       <div class="actions">
+        <select v-model="createSopTemplateId" class="sop-pick" :title="t('tasksPanel.sopTemplate')">
+          <option value="">{{ t('tasksPanel.sopTemplate') }}…</option>
+          <option v-for="tpl in sopTemplates" :key="tpl.id" :value="tpl.id">
+            {{ tpl.name }}{{ tpl.isDefault ? ' ★' : '' }}
+          </option>
+        </select>
         <button
           type="button"
           class="act"
@@ -121,6 +127,15 @@
           @click="togglePin"
         >
           {{ pinned ? t('object.unpin') : t('object.pinInvestigation') }}
+        </button>
+        <button
+          type="button"
+          class="act"
+          :class="{ watching }"
+          :disabled="watchBusy || !detail?.object?.id"
+          @click="toggleWatch"
+        >
+          {{ watching ? t('object.unwatch') : t('object.watch') }}
         </button>
         <button type="button" class="act" @click="openLinkAnalysis">
           {{ t('object.openLinks') }}
@@ -276,6 +291,11 @@
             <span class="other-type gotham-mono">{{ typeLabel(link.otherType) }}</span>
             <span class="other-name">{{ link.otherName || '—' }}</span>
           </span>
+          <span class="link-prov gotham-mono">
+            <span :title="t('object.provConfidence')">
+              {{ Math.round((link.confidence ?? 1) * 100) }}%
+            </span>
+          </span>
         </button>
       </div>
 
@@ -299,8 +319,10 @@
         <ObjectTimeline />
       </div>
 
-      <div class="section">
-        <div class="sec-label">{{ t('object.secObservations') }} ({{ detail.observations.length }})</div>
+      <div class="section" data-prov-section>
+        <div class="sec-label">{{ t('object.secProvenance') }}</div>
+        <p class="prov-hint">{{ t('object.provHint') }}</p>
+        <div class="sec-sub">{{ t('object.secObservations') }} ({{ detail.observations.length }})</div>
         <div v-if="!detail.observations.length" class="muted">{{ t('object.noObs') }}</div>
         <div
           v-for="o in detail.observations.slice(0, 12)"
@@ -308,11 +330,26 @@
           class="obs"
         >
           <div class="obs-top">
-            <span class="gotham-mono">{{ o.source }}</span>
-            <span>{{ fmt(o.observedAt) }}</span>
+            <span class="src-chip gotham-mono" :title="t('object.provSource')">{{ o.source || '—' }}</span>
+            <span
+              v-if="obsConfidence(o) != null"
+              class="conf-chip gotham-mono"
+              :title="t('object.provConfidence')"
+            >
+              {{ Math.round((obsConfidence(o) as number) * 100) }}%
+            </span>
+            <span class="obs-time" :title="t('object.provObserved')">{{ fmt(o.observedAt) }}</span>
           </div>
-          <div v-if="o.lat != null && o.lng != null" class="gotham-mono muted">
-            {{ o.lat.toFixed(4) }}, {{ o.lng.toFixed(4) }}
+          <div class="prov-meta gotham-mono">
+            <span v-if="o.ingestedAt" :title="t('object.provIngested')">
+              {{ t('object.provIngestedShort') }} {{ fmt(o.ingestedAt) }}
+            </span>
+            <span v-if="o.externalId" :title="t('object.provExternalId')">
+              id {{ o.externalId }}
+            </span>
+            <span v-if="o.lat != null && o.lng != null">
+              {{ o.lat.toFixed(4) }}, {{ o.lng.toFixed(4) }}
+            </span>
           </div>
         </div>
       </div>
@@ -345,6 +382,14 @@
           <span class="other">
             <span class="other-type gotham-mono">{{ typeLabel(link.otherType) }}</span>
             <span class="other-name">{{ link.otherName || '—' }}</span>
+          </span>
+          <span class="link-prov gotham-mono">
+            <span :title="t('object.provConfidence')">
+              {{ Math.round((link.confidence ?? 1) * 100) }}%
+            </span>
+            <span v-if="link.validFrom || link.validTo" :title="t('object.provValidity')">
+              {{ fmtRange(link.validFrom, link.validTo) }}
+            </span>
           </span>
         </button>
       </div>
@@ -436,6 +481,60 @@
           </div>
         </div>
       </div>
+
+      <div class="section ai-sec">
+        <div class="sec-label row-between">
+          <span>{{ t('object.secAi') }}</span>
+          <button
+            type="button"
+            class="linkish"
+            :disabled="!detail.object.id"
+            @click="askAiAboutObject"
+          >
+            {{ t('object.aiOpenChat') }}
+          </button>
+        </div>
+        <p class="ai-hint">{{ t('object.aiHint') }}</p>
+        <div class="ai-acts">
+          <button
+            type="button"
+            class="act accent"
+            :disabled="aiBriefBusy || !detail.object.id"
+            @click="runObjectBrief"
+          >
+            {{ aiBriefBusy ? t('object.aiBriefRunning') : t('object.aiBrief') }}
+          </button>
+        </div>
+        <div v-if="aiBriefErr" class="ai-err">{{ aiBriefErr }}</div>
+        <div v-if="aiBriefAnswer" class="ai-answer gotham-mono">{{ aiBriefAnswer }}</div>
+        <div v-if="aiBriefCitations.length" class="ai-cites">
+          <div class="ai-cites-label">{{ t('object.aiEvidence') }}</div>
+          <button
+            v-for="c in aiBriefCitations"
+            :key="c.kind + c.id"
+            type="button"
+            class="cite-chip"
+            :title="citeTitle(c)"
+            @click="focusProvenance"
+          >
+            <span class="cite-kind">{{ c.kind === 'link' ? 'LINK' : 'OBS' }}</span>
+            <span class="cite-text">{{ citeLabel(c) }}</span>
+          </button>
+        </div>
+        <div v-if="aiBriefSuggested.length" class="ai-suggest">
+          <div class="ai-cites-label">{{ t('object.aiSuggested') }}</div>
+          <button
+            v-for="(q, i) in aiBriefSuggested"
+            :key="i"
+            type="button"
+            class="suggest-chip"
+            :disabled="aiBriefBusy"
+            @click="askSuggested(q)"
+          >
+            {{ q }}
+          </button>
+        </div>
+      </div>
     </div>
   </aside>
 
@@ -465,11 +564,22 @@ import {
   type ObjectDetail,
   type ObjectLink,
 } from '@/api/objects';
-import { createTask, listTasks, updateTask, type Task, type TaskStatus } from '@/api/tasks';
+import {
+  createTask,
+  listSopTemplates,
+  listTasks,
+  updateTask,
+  type SopTemplate,
+  type Task,
+  type TaskStatus,
+} from '@/api/tasks';
+import * as aiApi from '@/api/ai';
+import type { AiCitation } from '@/types/ai';
 import { getAlertsForObject, ackAlert, resolveAlert } from '@/api/alerts';
 import type { Alert } from '@/types/alert';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useInvestigationStore } from '@/stores/investigation';
+import { useWatchlistStore } from '@/stores/watchlist';
 import { useGeoAnalysisStore } from '@/stores/geoAnalysis';
 import { useAreasStore } from '@/stores/areas';
 import { useAuthStore } from '@/stores/auth';
@@ -477,6 +587,7 @@ import { useAiStore } from '@/stores/ai';
 import { useLinkAnalysisStore } from '@/stores/linkAnalysis';
 import { useTasksUiStore } from '@/stores/tasksUi';
 import { useI18n } from '@/composables/useI18n';
+import { useMissionClockStore } from '@/stores/missionClock';
 import ObjectTimeline from '@/components/ObjectTimeline.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { translatePortPropValue } from '@/utils/portI18n';
@@ -511,12 +622,15 @@ const route = useRoute();
 const selectedObject = useSelectedObjectStore();
 const rightDock = useRightDockStore();
 const investigation = useInvestigationStore();
+const watchlist = useWatchlistStore();
 const geo = useGeoAnalysisStore();
 const areas = useAreasStore();
 const auth = useAuthStore();
 const ai = useAiStore();
 const linkAnalysis = useLinkAnalysisStore();
 const tasksUi = useTasksUiStore();
+const missionClock = useMissionClockStore();
+let scrubReloadTimer: number | undefined;
 
 const isDocked = computed(
   () => props.dockable && props.open && rightDock.entries.object.docked
@@ -541,6 +655,16 @@ const OBJ_TAB_H = 28;
 let objDragOrigin = { mouseX: 0, mouseY: 0, x: 0, y: 0 };
 
 const objectFloatStyle = computed(() => {
+  if (isDocked.value) {
+    return {
+      top: '0',
+      right: '28px',
+      bottom: '0',
+      left: 'auto',
+      width: `${rightDock.widthPx}px`,
+      maxWidth: `${rightDock.widthPx}px`,
+    };
+  }
   if (inGroup.value && rightDock.floatGroup) {
     const g = rightDock.floatGroup;
     return {
@@ -665,6 +789,7 @@ function onObjectDragEnd() {
 
 onUnmounted(() => {
   onObjectDragEnd();
+  if (scrubReloadTimer != null) window.clearTimeout(scrubReloadTimer);
 });
 
 const loading = ref(false);
@@ -676,7 +801,10 @@ const relatedAlerts = ref<Alert[]>([]);
 const alertsLoading = ref(false);
 const alertBusyId = ref('');
 const taskBusy = ref(false);
+const sopTemplates = ref<SopTemplate[]>([]);
+const createSopTemplateId = ref('');
 const pinBusy = ref(false);
+const watchBusy = ref(false);
 const areaShowBusy = ref(false);
 
 const areaFocused = computed(() => {
@@ -697,6 +825,11 @@ const pinNoteFlash = ref(false);
 let pinNoteFlashTimer: number | null = null;
 const actionMsg = ref('');
 const actionErr = ref(false);
+const aiBriefBusy = ref(false);
+const aiBriefAnswer = ref('');
+const aiBriefErr = ref('');
+const aiBriefCitations = ref<AiCitation[]>([]);
+const aiBriefSuggested = ref<string[]>([]);
 const dupOpen = ref(false);
 const dupBusy = ref(false);
 const duplicates = ref<DuplicateCandidate[]>([]);
@@ -789,6 +922,11 @@ const pinned = computed(() => {
   return id ? investigation.isPinned(id) : false;
 });
 
+const watching = computed(() => {
+  const id = detail.value?.object?.id;
+  return id ? watchlist.isWatchingObject(id) : false;
+});
+
 const isGraphCenter = computed(() => {
   const id = detail.value?.object?.id;
   if (!id) return false;
@@ -863,6 +1001,13 @@ watch(
 
 watch(
   () => [detail.value?.object?.id, pinnedServerNote.value] as const,
+  ([id]) => {
+    if (id) void watchlist.checkObject(id);
+  }
+);
+
+watch(
+  () => [detail.value?.object?.id, pinnedServerNote.value] as const,
   ([id, note], prev) => {
     if (!prev || id !== prev[0]) {
       pinNoteDraft.value = note;
@@ -910,6 +1055,9 @@ const linkRows = computed(() => {
       otherId: outbound ? link.dstId : link.srcId,
       otherName: outbound ? link.dstName : link.srcName,
       otherType: outbound ? link.dstType : link.srcType,
+      confidence: link.confidence,
+      validFrom: link.validFrom,
+      validTo: link.validTo,
     };
   });
 });
@@ -922,6 +1070,23 @@ function fmt(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toISOString().replace('T', ' ').replace(/\.\d+Z$/, 'Z');
+}
+
+function fmtRange(from: string | null | undefined, to: string | null | undefined) {
+  if (!from && !to) return '';
+  const a = from ? fmt(from).slice(0, 16) : '…';
+  const b = to ? fmt(to).slice(0, 16) : '∞';
+  return `${a}→${b}`;
+}
+
+/** Confidence from observation payload when present. */
+function obsConfidence(o: { payload?: Record<string, any> }): number | null {
+  const p = o.payload || {};
+  const raw = p.confidence ?? p.conf ?? p.score;
+  if (raw == null || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  return n > 1 ? Math.min(n / 100, 1) : Math.min(Math.max(n, 0), 1);
 }
 
 async function loadTasksFor(objectId: string) {
@@ -1029,6 +1194,20 @@ async function nearRelatedAlert(a: Alert) {
   }
 }
 
+async function ensureSopTemplates() {
+  if (sopTemplates.value.length) return;
+  try {
+    const res = await listSopTemplates();
+    sopTemplates.value = res.data?.data || [];
+    if (!createSopTemplateId.value) {
+      const def = sopTemplates.value.find((x) => x.isDefault) || sopTemplates.value[0];
+      if (def) createSopTemplateId.value = def.id;
+    }
+  } catch {
+    sopTemplates.value = [];
+  }
+}
+
 async function createTaskForObject() {
   const obj = detail.value?.object;
   if (!obj?.id || taskBusy.value) return;
@@ -1036,11 +1215,13 @@ async function createTaskForObject() {
   actionMsg.value = '';
   actionErr.value = false;
   try {
+    await ensureSopTemplates();
     const title = `Review ${obj.type}: ${obj.name || obj.id.slice(0, 8)}`;
     await createTask({
       title,
       objectId: obj.id,
       notes: `Created from Object Panel`,
+      sopTemplateId: createSopTemplateId.value || undefined,
     });
     await loadTasksFor(obj.id);
     actionMsg.value = t('object.taskCreated');
@@ -1200,6 +1381,69 @@ function askAiAboutObject() {
   });
 }
 
+function resetAiBrief() {
+  aiBriefBusy.value = false;
+  aiBriefAnswer.value = '';
+  aiBriefErr.value = '';
+  aiBriefCitations.value = [];
+  aiBriefSuggested.value = [];
+}
+
+function citeLabel(c: AiCitation) {
+  if (c.kind === 'link') {
+    const conf =
+      c.confidence != null && c.confidence !== ''
+        ? ` ${Math.round(Number(c.confidence) > 1 ? Number(c.confidence) : Number(c.confidence) * 100)}%`
+        : '';
+    return `${c.label || c.relType || 'link'}${conf}`;
+  }
+  return c.source || c.label || c.id.slice(0, 8);
+}
+
+function citeTitle(c: AiCitation) {
+  const bits = [c.kind, c.id];
+  if (c.observedAt) bits.push(String(c.observedAt));
+  if (c.ingestedAt) bits.push(`in:${c.ingestedAt}`);
+  return bits.join(' · ');
+}
+
+function focusProvenance() {
+  const el = document.querySelector('[data-prov-section]');
+  el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function runObjectBrief() {
+  const obj = detail.value?.object;
+  if (!obj?.id || aiBriefBusy.value) return;
+  aiBriefBusy.value = true;
+  aiBriefErr.value = '';
+  aiBriefAnswer.value = '';
+  try {
+    const { data } = await aiApi.askObjectBrief(obj.id);
+    aiBriefAnswer.value = data.answer || '';
+    aiBriefCitations.value = Array.isArray(data.citations) ? data.citations : [];
+    aiBriefSuggested.value = Array.isArray(data.suggested) ? data.suggested : [];
+  } catch (e: any) {
+    aiBriefErr.value =
+      e?.response?.data?.message || e?.message || t('object.aiBriefFail');
+  } finally {
+    aiBriefBusy.value = false;
+  }
+}
+
+function askSuggested(q: string) {
+  const obj = detail.value?.object;
+  if (!obj?.id || !q.trim()) return;
+  ai.askAboutObject(
+    {
+      id: obj.id,
+      label: obj.name || obj.id.slice(0, 8),
+      type: obj.type,
+    },
+    q.trim()
+  );
+}
+
 async function findDuplicates() {
   const id = detail.value?.object?.id;
   if (!id || dupBusy.value) return;
@@ -1308,6 +1552,24 @@ async function togglePin() {
   }
 }
 
+async function toggleWatch() {
+  const obj = detail.value?.object;
+  if (!obj?.id || watchBusy.value) return;
+  watchBusy.value = true;
+  actionMsg.value = '';
+  actionErr.value = false;
+  try {
+    const on = await watchlist.toggleObject(obj.id);
+    actionMsg.value = on ? t('object.watched') : t('object.unwatched');
+  } catch (e: any) {
+    actionErr.value = true;
+    actionMsg.value =
+      e?.response?.data?.message || e?.message || t('object.watchFailed');
+  } finally {
+    watchBusy.value = false;
+  }
+}
+
 async function savePinNoteIfDirty() {
   const obj = detail.value?.object;
   if (!obj?.id || !pinned.value || !pinNoteDirty.value || pinNoteBusy.value) return;
@@ -1373,19 +1635,24 @@ async function densifyLinks(force = false) {
   }
 }
 
-async function load() {
+async function load(opts?: { soft?: boolean }) {
   if (!props.open) return;
-  loading.value = true;
-  error.value = '';
+  const soft = Boolean(opts?.soft);
+  if (!soft) {
+    loading.value = true;
+    error.value = '';
     detail.value = null;
-  tasks.value = [];
-  relatedAlerts.value = [];
+    tasks.value = [];
+    relatedAlerts.value = [];
+    resetAiBrief();
+  }
   try {
+    const asOf = missionClock.isScrubbing ? missionClock.asOfIso : undefined;
     let res;
     if (props.objectId) {
-      res = await getObject(props.objectId);
+      res = await getObject(props.objectId, { asOf });
     } else if (props.aliasScheme && props.aliasValue) {
-      res = await getObjectByAlias(props.aliasScheme, props.aliasValue);
+      res = await getObjectByAlias(props.aliasScheme, props.aliasValue, { asOf });
     } else {
       error.value = t('object.noKey');
       return;
@@ -1406,19 +1673,24 @@ async function load() {
     if (detail.value?.object?.id) {
       const oid = detail.value.object.id;
       const type = detail.value.object.type;
-      void loadTasksFor(oid);
-      void loadAlertsFor(oid);
+      if (!soft) {
+        void loadTasksFor(oid);
+        void loadAlertsFor(oid);
+      }
       // Track/timeline only for mobile objects — bases/ports don't move.
-      if (type === 'vessel' || type === 'platform') {
+      if (type === 'vessel' || type === 'platform' || type === 'aircraft') {
         selectedObject.seedTrackFromObservations(oid, detail.value.observations || []);
         void selectedObject.loadTrack(oid);
-      } else {
+      } else if (!soft) {
         selectedObject.clearTrack();
       }
       // Lazy densify vicinity edges when opening an object (throttled).
-      void densifyLinks(false);
+      if (!soft && !missionClock.isScrubbing) {
+        void densifyLinks(false);
+      }
     }
   } catch (err: any) {
+    if (soft) return;
     const status = err?.response?.status;
     if (status === 404) {
       error.value = t('object.notFound');
@@ -1426,18 +1698,30 @@ async function load() {
       error.value = err?.response?.data?.message || err?.message || t('object.loadFailed');
     }
   } finally {
-    loading.value = false;
+    if (!soft) loading.value = false;
   }
+}
+
+function scheduleScrubReload() {
+  if (scrubReloadTimer != null) window.clearTimeout(scrubReloadTimer);
+  scrubReloadTimer = window.setTimeout(() => {
+    scrubReloadTimer = undefined;
+    if (!props.open || !missionClock.isScrubbing) return;
+    void load({ soft: true });
+  }, 350);
 }
 
 watch(
   () => [props.open, props.objectId, props.aliasScheme, props.aliasValue] as const,
   () => {
-    if (props.open) void load();
-    else {
+    if (props.open) {
+      void ensureSopTemplates();
+      void load();
+    } else {
       detail.value = null;
       error.value = '';
       tasks.value = [];
+      relatedAlerts.value = [];
       dupOpen.value = false;
       duplicates.value = [];
       seedMsg.value = '';
@@ -1445,6 +1729,22 @@ watch(
     }
   },
   { immediate: true }
+);
+
+watch(
+  () => missionClock.mode,
+  (mode, prev) => {
+    if (!props.open || !prev || mode === prev) return;
+    void load({ soft: true });
+  }
+);
+
+watch(
+  () => missionClock.missionTimeMs,
+  () => {
+    if (!props.open || !missionClock.isScrubbing) return;
+    scheduleScrubReload();
+  }
 );
 </script>
 
@@ -1470,8 +1770,6 @@ watch(
   right: 28px; /* leave room for vertical tab strip */
   bottom: 0;
   left: auto;
-  width: 500px;
-  max-width: 500px;
   z-index: 29;
   border: none;
   border-left: 1px solid rgba(0, 255, 157, 0.28);
@@ -1658,6 +1956,17 @@ watch(
   margin-top: 0.35rem;
 }
 
+.actions > .sop-pick {
+  grid-column: 1 / -1;
+  width: 100%;
+  font-size: 11px;
+  background: #0a0c10;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #c5cad3;
+  padding: 0.28rem 0.4rem;
+  border-radius: 3px;
+}
+
 .actions > .act:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
@@ -1798,6 +2107,12 @@ watch(
   border-color: rgba(212, 160, 23, 0.5);
   color: #d4a017;
   background: rgba(212, 160, 23, 0.08);
+}
+
+.act.watching {
+  border-color: rgba(94, 200, 200, 0.5);
+  color: #5ec8c8;
+  background: rgba(94, 200, 200, 0.08);
 }
 
 .act.accent {
@@ -1947,22 +2262,83 @@ watch(
   color: #6a707a;
 }
 
+.prov-hint {
+  margin: 0 0 0.45rem;
+  font-size: 10px;
+  color: #6a707a;
+  line-height: 1.4;
+}
+
+.sec-sub {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: #67e8f9;
+  margin: 0.35rem 0 0.25rem;
+  text-transform: uppercase;
+}
+
 .obs {
-  padding: 0.35rem 0;
+  padding: 0.4rem 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
 }
 
 .obs-top {
   display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
   font-size: 11px;
   color: #c8c8c8;
 }
 
+.obs-time {
+  margin-left: auto;
+  font-size: 10px;
+  color: #8b8790;
+}
+
+.src-chip {
+  font-size: 10px;
+  padding: 0.08rem 0.35rem;
+  border: 1px solid rgba(0, 255, 157, 0.35);
+  color: #00ff9d;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conf-chip {
+  font-size: 10px;
+  padding: 0.08rem 0.3rem;
+  border: 1px solid rgba(232, 200, 74, 0.4);
+  color: #e8c84a;
+}
+
+.prov-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+  margin-top: 0.2rem;
+  font-size: 10px;
+  color: #6a707a;
+}
+
+.link-prov {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+  flex-shrink: 0;
+  font-size: 9px;
+  color: #6a707a;
+  max-width: 42%;
+  text-align: right;
+}
+
 .link-row {
   display: grid;
-  grid-template-columns: 88px 16px 1fr;
+  grid-template-columns: 88px 16px minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.35rem;
   padding: 0.4rem 0.35rem;
@@ -2032,6 +2408,92 @@ watch(
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   font-size: 12px;
   color: #c8c8c8;
+}
+
+.ai-sec .ai-hint {
+  margin: 0 0 0.45rem;
+  font-size: 10px;
+  color: #6a707a;
+  line-height: 1.4;
+}
+
+.ai-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.ai-err {
+  font-size: 11px;
+  color: #c45c4a;
+  margin-bottom: 0.35rem;
+}
+
+.ai-answer {
+  white-space: pre-wrap;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #e8e2d2;
+  padding: 0.45rem 0.5rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  max-height: 220px;
+  overflow: auto;
+  margin-bottom: 0.45rem;
+}
+
+.ai-cites-label {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #67e8f9;
+  margin: 0.2rem 0 0.3rem;
+}
+
+.ai-cites,
+.ai-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.35rem;
+}
+
+.cite-chip,
+.suggest-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-align: left;
+  border: 1px solid rgba(0, 255, 157, 0.25);
+  background: rgba(0, 255, 157, 0.04);
+  color: #c8c4b8;
+  font-size: 10px;
+  padding: 0.28rem 0.4rem;
+  cursor: pointer;
+}
+
+.suggest-chip {
+  border-color: rgba(212, 160, 23, 0.3);
+  background: rgba(212, 160, 23, 0.05);
+}
+
+.cite-chip:hover,
+.suggest-chip:hover:not(:disabled) {
+  border-color: rgba(232, 200, 74, 0.45);
+}
+
+.cite-kind {
+  font-family: var(--font-mono, monospace);
+  font-size: 9px;
+  color: #00ff9d;
+  flex-shrink: 0;
+}
+
+.cite-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .alert-row {

@@ -28,11 +28,41 @@
           :placeholder="t('presets.namePh')"
           @keydown.enter.prevent="savePreset"
         />
-        <button type="button" class="preset-btn" @click="savePreset">
-          {{ t('presets.save') }}
+        <select v-model="presetVisibility" class="preset-vis" :title="t('presets.visibility')">
+          <option value="private">private</option>
+          <option value="shared">shared</option>
+          <option value="org">org</option>
+        </select>
+        <button type="button" class="preset-btn" :disabled="viewPresets.serverBusy" @click="saveServer">
+          {{ t('presets.saveServer') }}
+        </button>
+        <button type="button" class="preset-btn ghost" @click="savePreset">
+          {{ t('presets.saveLocal') }}
         </button>
       </div>
       <p v-if="presetMsg" class="preset-msg" :class="{ err: presetErr }">{{ presetMsg }}</p>
+
+      <div class="preset-group-label gotham-mono">{{ t('presets.server') }}</div>
+      <ul v-if="viewPresets.serverViews.length" class="preset-list">
+        <li v-for="p in viewPresets.serverViews" :key="p.id">
+          <button type="button" class="preset-load" :title="p.updatedAt" @click="loadPreset(p.id)">
+            {{ p.name }}
+            <span class="preset-tag">{{ p.visibility }}</span>
+          </button>
+          <button
+            v-if="p.myAccess === 'owner'"
+            type="button"
+            class="preset-del"
+            :title="t('presets.remove')"
+            @click="viewPresets.removeServerPreset(p.id)"
+          >
+            ×
+          </button>
+        </li>
+      </ul>
+      <p v-else class="preset-empty">{{ t('presets.serverEmpty') }}</p>
+
+      <div class="preset-group-label gotham-mono">{{ t('presets.local') }}</div>
       <ul v-if="viewPresets.presets.length" class="preset-list">
         <li v-for="p in viewPresets.presets" :key="p.id">
           <button type="button" class="preset-load" :title="p.createdAt" @click="loadPreset(p.id)">
@@ -258,6 +288,7 @@ const viewPresets = useViewPresetsStore();
 const presetName = ref('');
 const presetMsg = ref('');
 const presetErr = ref(false);
+const presetVisibility = ref<'private' | 'shared' | 'org'>('private');
 
 function savePreset() {
   const row = viewPresets.savePreset(presetName.value);
@@ -267,7 +298,19 @@ function savePreset() {
     return;
   }
   presetErr.value = false;
-  presetMsg.value = t('presets.saveOk').replace('{name}', row.name);
+  presetMsg.value = t('presets.saveOkLocal').replace('{name}', row.name);
+  presetName.value = '';
+}
+
+async function saveServer() {
+  const row = await viewPresets.saveServerPreset(presetName.value, presetVisibility.value);
+  if (!row) {
+    presetErr.value = true;
+    presetMsg.value = t('presets.saveFail');
+    return;
+  }
+  presetErr.value = false;
+  presetMsg.value = t('presets.saveOkServer').replace('{name}', row.name);
   presetName.value = '';
 }
 
@@ -310,6 +353,7 @@ const panelStyle = computed(() => ({
 onMounted(() => {
   syncPanelCssSize();
   window.addEventListener('resize', syncPanelCssSize);
+  void viewPresets.refreshServerViews();
 });
 
 onUnmounted(() => {
@@ -536,7 +580,40 @@ watch(
 
 .preset-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
+  align-items: center;
+}
+
+.preset-vis {
+  font-size: 10px;
+  max-width: 78px;
+  background: #0a0c10;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #c8c2b4;
+  padding: 0.28rem 0.3rem;
+  border-radius: 4px;
+}
+
+.preset-btn.ghost {
+  opacity: 0.85;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: #c8c2b4;
+}
+
+.preset-group-label {
+  margin: 0.45rem 0 0.2rem;
+  font-size: 9px;
+  color: #6a707a;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.preset-tag {
+  margin-left: 0.35rem;
+  font-size: 9px;
+  color: #6a707a;
 }
 
 .preset-name {

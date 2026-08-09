@@ -15,21 +15,46 @@ import {
   portHarborSizeKey,
   PORT_SIZE_COLORS,
   useOverlaysStore,
+  type PortHarborSizeKey,
 } from '@/stores/overlays';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { ensurePortObject } from '@/api/objects';
 import type { PortFeature } from '@/types/port';
 import { isViewerAlive } from '@/utils/cesium';
+import { getPortSymbolCanvas, portSymbolDims } from '@/utils/portSymbol';
 import PortPopup from '@/components/PortPopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
 const DATA_URL = '/data/ports.json';
+const BUILD_CHUNK = 800;
+
 const overlays = useOverlaysStore();
 const selectedObject = useSelectedObjectStore();
 
+type PortEntry = {
+  port: PortFeature;
+  sizeKey: PortHarborSizeKey | null;
+  position: any;
+  billboard: any | null;
+  filterOn: boolean;
+  eyeOn: boolean;
+};
+
 const selected = ref<PortFeature | null>(null);
+let entries: PortEntry[] = [];
+let byId = new Map<string, PortFeature>();
+let loadPromise: Promise<void> | null = null;
+let collection: any = null;
+let handler: any = null;
+let loaded = false;
+let buildToken = 0;
+let building = false;
+let removeCullListener: (() => void) | null = null;
+let cullRunning = false;
+let cullDirty = false;
+let cullCursor = 0;
 
 async function openPortObject(port?: PortFeature | null) {
   const p =
@@ -51,23 +76,17 @@ async function openPortObject(port?: PortFeature | null) {
   } catch (err) {
     console.warn('[ports] ensure ontology failed', err);
   }
-  // Fallback: open by alias even if ensure failed mid-flight.
   selectedObject.openByAlias('port', p.id, {
     title: p.name,
     lat: p.lat,
     lng: p.lng,
   });
 }
-let ports: PortFeature[] = [];
-let loadPromise: Promise<void> | null = null;
-let primitives: any = null;
-let handler: any = null;
-let loaded = false;
 
 function rebuildFacets() {
   const countries = new Set<string>();
-  for (const p of ports) {
-    const c = (p.country || '').trim();
+  for (const e of entries) {
+    const c = (e.port.country || '').trim();
     if (c) countries.add(c);
   }
   overlays.setPortsFacets({
@@ -88,11 +107,116 @@ function passesFilter(p: PortFeature): boolean {
   return true;
 }
 
-function colorForPort(p: PortFeature): string {
+function colorForPort(p: PortFeature, sizeKey: PortHarborSizeKey | null): string {
   const s = overlays.portsSettings;
   if (!s.colorBySize) return s.color;
-  const sk = portHarborSizeKey(p.size);
-  return sk ? PORT_SIZE_COLORS[sk] : s.color;
+  return sizeKey ? PORT_SIZE_COLORS[sizeKey] : s.color;
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+function syncBillboardShow(e: PortEntry) {
+  if (!e.billboard) return;
+  e.billboard.show = e.filterOn && e.eyeOn;
+}
+
+function applyAppearance() {
+  if (!collection) return;
+  const pixelSize = overlays.portsSettings.pixelSize;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    const bb = e.billboard;
+    if (!bb) continue;
+    const dims = portSymbolDims(pixelSize, e.sizeKey);
+    bb.width = dims.w;
+    bb.height = dims.h;
+    bb.color = C.Color.fromCssColorString(colorForPort(e.port, e.sizeKey)).withAlpha(0.95);
+  }
+}
+
+function applyFilterVisibility() {
+  if (!collection) return;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    e.filterOn = passesFilter(e.port);
+    syncBillboardShow(e);
+  }
+  if (selected.value && !passesFilter(selected.value)) {
+    selected.value = null;
+  }
+}
+
+function runEyeCullSlice() {
+  if (!overlays.enabled.ports || !collection || !isViewerAlive(props.viewer)) {
+    cullRunning = false;
+    cullDirty = false;
+    cullCursor = 0;
+    return;
+  }
+
+  cullDirty = false;
+  const scene = props.viewer.scene;
+  const in3d = scene.mode === C.SceneMode.SCENE3D;
+  const occluder = in3d
+    ? new C.EllipsoidalOccluder(C.Ellipsoid.WGS84, scene.camera.positionWC)
+    : null;
+
+  const slice = 1200;
+  const end = Math.min(cullCursor + slice, entries.length);
+  for (let i = cullCursor; i < end; i++) {
+    const e = entries[i];
+    e.eyeOn = !occluder || occluder.isPointVisible(e.position);
+    syncBillboardShow(e);
+  }
+  cullCursor = end;
+
+  if (cullCursor < entries.length) {
+    requestAnimationFrame(runEyeCullSlice);
+    return;
+  }
+  if (cullDirty) {
+    cullCursor = 0;
+    requestAnimationFrame(runEyeCullSlice);
+    return;
+  }
+  cullRunning = false;
+  cullCursor = 0;
+}
+
+function queueEyeCull() {
+  cullDirty = true;
+  if (cullRunning) return;
+  cullRunning = true;
+  cullCursor = 0;
+  requestAnimationFrame(runEyeCullSlice);
+}
+
+function bindCullListener() {
+  unbindCullListener();
+  if (!isViewerAlive(props.viewer)) return;
+  const scene = props.viewer.scene;
+  const onChanged = () => queueEyeCull();
+  scene.camera.changed.addEventListener(onChanged);
+  scene.morphComplete?.addEventListener?.(onChanged);
+  removeCullListener = () => {
+    try {
+      scene.camera.changed.removeEventListener(onChanged);
+      scene.morphComplete?.removeEventListener?.(onChanged);
+    } catch {
+      // ignore
+    }
+    removeCullListener = null;
+  };
+}
+
+function unbindCullListener() {
+  cullRunning = false;
+  cullDirty = false;
+  cullCursor = 0;
+  removeCullListener?.();
+  removeCullListener = null;
 }
 
 async function ensureData() {
@@ -103,30 +227,42 @@ async function ensureData() {
     if (!res.ok) throw new Error(`Failed to load ports (${res.status})`);
     const raw = await res.json();
     const list = (Array.isArray(raw) ? raw : raw.data || []) as any[];
-    ports = list
-      .map((p, index) => {
-        const lat = Number(p.lat);
-        const lng = Number(p.lng);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-        return {
-          id: String(p.id || `port-${index}`),
-          name: String(p.name || '—'),
-          country: String(p.country || ''),
-          size: String(p.size || ''),
-          sizeName: String(p.sizeName || ''),
-          type: String(p.type || ''),
-          typeName: String(p.typeName || ''),
-          depth: String(p.depth || ''),
-          maxVessel: String(p.maxVessel || ''),
-          shelter: String(p.shelter || ''),
-          fuel: Boolean(p.fuel),
-          drydock: Boolean(p.drydock),
-          repair: String(p.repair || ''),
-          lat,
-          lng,
-        } as PortFeature;
-      })
-      .filter(Boolean) as PortFeature[];
+    getPortSymbolCanvas();
+    entries = [];
+    byId = new Map();
+    for (let index = 0; index < list.length; index++) {
+      const p = list[index];
+      const lat = Number(p.lat);
+      const lng = Number(p.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+      const port: PortFeature = {
+        id: String(p.id || `port-${index}`),
+        name: String(p.name || '—'),
+        country: String(p.country || ''),
+        size: String(p.size || ''),
+        sizeName: String(p.sizeName || ''),
+        type: String(p.type || ''),
+        typeName: String(p.typeName || ''),
+        depth: String(p.depth || ''),
+        maxVessel: String(p.maxVessel || ''),
+        shelter: String(p.shelter || ''),
+        fuel: Boolean(p.fuel),
+        drydock: Boolean(p.drydock),
+        repair: String(p.repair || ''),
+        lat,
+        lng,
+      };
+      const sizeKey = portHarborSizeKey(port.size);
+      entries.push({
+        port,
+        sizeKey,
+        position: C.Cartesian3.fromDegrees(lng, lat, 0),
+        billboard: null,
+        filterOn: true,
+        eyeOn: true,
+      });
+      byId.set(port.id, port);
+    }
     rebuildFacets();
     loaded = true;
   })();
@@ -137,61 +273,92 @@ async function ensureData() {
   }
 }
 
-function clearPrimitives() {
-  if (!isViewerAlive(props.viewer)) {
-    primitives = null;
-    return;
-  }
-  if (primitives) {
+function destroyCollection() {
+  buildToken += 1;
+  building = false;
+  unbindCullListener();
+  if (collection && isViewerAlive(props.viewer)) {
     try {
-      props.viewer.scene.primitives.remove(primitives);
+      props.viewer.scene.primitives.remove(collection);
     } catch {
       // ignore
     }
-    primitives = null;
+  }
+  collection = null;
+  for (let i = 0; i < entries.length; i++) {
+    entries[i].billboard = null;
+    entries[i].eyeOn = true;
   }
 }
 
-function showPrimitives() {
-  if (!isViewerAlive(props.viewer) || !ports.length) return;
-  clearPrimitives();
+async function ensureBillboardsBuilt() {
+  if (!isViewerAlive(props.viewer) || !entries.length) return;
+  if (collection && !building) {
+    collection.show = true;
+    applyAppearance();
+    applyFilterVisibility();
+    return;
+  }
+  if (building) return;
 
-  const { pixelSize } = overlays.portsSettings;
-  const size = Math.max(3, Math.min(18, Number(pixelSize) || 9));
-  const collection = new C.PointPrimitiveCollection();
+  destroyCollection();
+  building = true;
+  const token = ++buildToken;
+  getPortSymbolCanvas();
 
-  for (let i = 0; i < ports.length; i++) {
-    const p = ports[i];
-    if (!passesFilter(p)) continue;
-    const css = colorForPort(p);
-    collection.add({
-      // Slight height avoids ellipsoid z-fighting; keep depth test so
-      // far-side points do not project through the globe in 3D.
-      position: C.Cartesian3.fromDegrees(p.lng, p.lat, 200),
-      pixelSize: size,
-      color: C.Color.fromCssColorString(css).withAlpha(0.2),
-      outlineColor: C.Color.fromCssColorString(css),
-      outlineWidth: 2,
-      id: { overlayType: 'port', index: i },
-    });
+  const pixelSize = overlays.portsSettings.pixelSize;
+  const image = getPortSymbolCanvas();
+  const col = new C.BillboardCollection();
+  collection = props.viewer.scene.primitives.add(col);
+
+  for (let i = 0; i < entries.length; ) {
+    if (token !== buildToken || !isViewerAlive(props.viewer)) {
+      building = false;
+      return;
+    }
+    const end = Math.min(i + BUILD_CHUNK, entries.length);
+    for (; i < end; i++) {
+      const e = entries[i];
+      e.filterOn = passesFilter(e.port);
+      e.eyeOn = true;
+      const dims = portSymbolDims(pixelSize, e.sizeKey);
+      const css = colorForPort(e.port, e.sizeKey);
+      e.billboard = col.add({
+        position: e.position,
+        image,
+        width: dims.w,
+        height: dims.h,
+        color: C.Color.fromCssColorString(css).withAlpha(0.95),
+        show: e.filterOn,
+        verticalOrigin: C.VerticalOrigin.CENTER,
+        horizontalOrigin: C.HorizontalOrigin.CENTER,
+        disableDepthTestDistance: 0,
+        id: { overlayType: 'port', portId: e.port.id, sizeKey: e.sizeKey },
+      });
+    }
+    if (i < entries.length) await nextFrame();
   }
 
-  primitives = props.viewer.scene.primitives.add(collection);
+  building = false;
+  if (token !== buildToken) return;
 
-  if (selected.value && !passesFilter(selected.value)) {
-    selected.value = null;
-  }
+  applyAppearance();
+  applyFilterVisibility();
+  queueEyeCull();
 }
 
 async function syncLayer(on: boolean) {
   if (!on) {
     selected.value = null;
-    clearPrimitives();
+    unbindCullListener();
+    if (collection) collection.show = false;
     return;
   }
   try {
     await ensureData();
-    showPrimitives();
+    await ensureBillboardsBuilt();
+    bindCullListener();
+    queueEyeCull();
   } catch (err) {
     console.warn(err);
   }
@@ -202,10 +369,9 @@ function onLeftClick(click: any) {
   const picked = props.viewer.scene.pick(click.position);
   const id = picked?.id;
   if (!id || id.overlayType !== 'port') return;
-  const port = ports[id.index];
+  const port = byId.get(String(id.portId)) || null;
   if (!port) return;
   selected.value = port;
-  // If object panel already open, switch to this target without requiring「打开对象」.
   if (selectedObject.open) void openPortObject(port);
 }
 
@@ -224,24 +390,40 @@ function unbindHandler() {
 watch(
   () => overlays.enabled.ports,
   (on) => {
-    syncLayer(Boolean(on));
+    void syncLayer(Boolean(on));
   },
   { immediate: true }
 );
 
 watch(
-  () => overlays.portsSettingsRevision,
+  () =>
+    [
+      overlays.portsSettings.color,
+      overlays.portsSettings.colorBySize,
+      overlays.portsSettings.pixelSize,
+    ] as const,
   () => {
-    if (!overlays.enabled.ports || !loaded) return;
-    showPrimitives();
+    if (overlays.enabled.ports) applyAppearance();
+  }
+);
+
+watch(
+  () =>
+    [
+      overlays.portsSettings.sizes.join('\0'),
+      overlays.portsSettings.countries.join('\0'),
+    ] as const,
+  () => {
+    if (overlays.enabled.ports) applyFilterVisibility();
   }
 );
 
 watch(
   () => props.viewer,
   () => {
+    destroyCollection();
     bindHandler();
-    if (overlays.enabled.ports) syncLayer(true);
+    if (overlays.enabled.ports) void syncLayer(true);
   }
 );
 
@@ -251,9 +433,11 @@ onMounted(() => {
 
 onUnmounted(() => {
   unbindHandler();
+  unbindCullListener();
   selected.value = null;
-  clearPrimitives();
-  ports = [];
+  destroyCollection();
+  entries = [];
+  byId = new Map();
   loaded = false;
 });
 </script>

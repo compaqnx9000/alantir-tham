@@ -8,6 +8,8 @@ export interface GraphQueryOpts {
   depth?: number;
   relTypes?: string[];
   limit?: number;
+  asOf?: string;
+  minConfidence?: number;
 }
 
 export function getGraph(source: GraphSource = 'ontology', opts: GraphQueryOpts = {}) {
@@ -18,12 +20,19 @@ export function getGraph(source: GraphSource = 'ontology', opts: GraphQueryOpts 
       depth: opts.depth,
       limit: opts.limit,
       relTypes: opts.relTypes?.length ? opts.relTypes.join(',') : undefined,
+      asOf: opts.asOf || undefined,
+      minConfidence:
+        opts.minConfidence != null && opts.minConfidence > 0
+          ? opts.minConfidence
+          : undefined,
     },
   });
 }
 
-export function getContext(type: string, id: string) {
-  return client.get<any>('/graph/context', { params: { type, id } });
+export function getContext(type: string, id: string, asOf?: string) {
+  return client.get<any>('/graph/context', {
+    params: { type, id, asOf: asOf || undefined },
+  });
 }
 
 export interface GraphPathResult {
@@ -41,6 +50,8 @@ export function getGraphPath(opts: {
   to: string;
   maxDepth?: number;
   relTypes?: string[];
+  asOf?: string;
+  minConfidence?: number;
 }) {
   return client.get<GraphPathResult>('/graph/path', {
     params: {
@@ -48,6 +59,11 @@ export function getGraphPath(opts: {
       to: opts.to,
       maxDepth: opts.maxDepth,
       relTypes: opts.relTypes?.length ? opts.relTypes.join(',') : undefined,
+      asOf: opts.asOf || undefined,
+      minConfidence:
+        opts.minConfidence != null && opts.minConfidence > 0
+          ? opts.minConfidence
+          : undefined,
     },
   });
 }

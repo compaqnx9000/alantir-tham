@@ -250,13 +250,16 @@ function showGroundTrack() {
   }
   if (positions.length < 2) return;
 
-  const trackColor = C.Color.fromCssColorString(overlays.issSettings.color).withAlpha(0.75);
+  const trackColor = C.Color.fromCssColorString(overlays.issSettings.color).withAlpha(0.85);
+  const failColor = C.Color.fromCssColorString(overlays.issSettings.color).withAlpha(0.28);
   trackEntity = props.viewer.entities.add({
     id: 'iss-ground-track',
     polyline: {
       positions,
       width: 2,
       material: new C.ColorMaterialProperty(trackColor),
+      // Far-side arc still visible through the globe (dimmed).
+      depthFailMaterial: new C.ColorMaterialProperty(failColor),
       clampToGround: false,
       // NONE: connect orbital ECEF samples; GEODESIC would hug the ellipsoid.
       arcType: C.ArcType.NONE,
@@ -321,14 +324,39 @@ function showPrimitives() {
     color: fill,
     outlineColor: outline,
     outlineWidth: 2,
-    // Keep marker visible even when occluded by the globe silhouette.
-    disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    // Depth-test against the globe so the marker does not float through Earth.
+    disableDepthTestDistance: 0,
     id: { overlayType: 'iss', index: 0 },
   });
   collection = props.viewer.scene.primitives.add(col);
   lastTrackRefreshMs = Date.now();
   showGroundTrack();
   startTimer();
+  // If ISS is on the far side of the current view, fly there so the layer isn't "empty".
+  flyToIssIfOccluded();
+}
+
+function flyToIssIfOccluded() {
+  if (!meta || !point || !isViewerAlive(props.viewer)) return;
+  const scene = props.viewer.scene;
+  if (scene.mode !== C.SceneMode.SCENE3D) return;
+  try {
+    const occluder = new C.EllipsoidalOccluder(
+      C.Ellipsoid.WGS84,
+      scene.camera.positionWC
+    );
+    if (occluder.isPointVisible(point.position)) return;
+    props.viewer.camera.flyTo({
+      destination: C.Cartesian3.fromDegrees(
+        meta.lng,
+        meta.lat,
+        Math.max(1.8e6, meta.altKm * 1000 + 1.2e6)
+      ),
+      duration: 1.25,
+    });
+  } catch {
+    // ignore camera errors
+  }
 }
 
 async function syncLayer(on: boolean) {
@@ -341,7 +369,7 @@ async function syncLayer(on: boolean) {
     await ensureData();
     showPrimitives();
   } catch (err) {
-    console.warn(err);
+    console.warn('[iss] layer failed to load', err);
   }
 }
 

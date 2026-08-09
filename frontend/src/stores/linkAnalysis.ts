@@ -1,9 +1,10 @@
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { defineStore } from 'pinia';
 import * as graphApi from '@/api/graph';
 import type { GraphPathResult } from '@/api/graph';
 import { DEFAULT_GRAPH_REL_TYPES, GRAPH_REL_CHIP_TYPES } from '@/stores/graph';
 import type { GraphEdge, GraphNode } from '@/types/graph';
+import { useMissionClockStore } from '@/stores/missionClock';
 
 export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
   const open = ref(false);
@@ -11,6 +12,8 @@ export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
   const centerLabel = ref('');
   const depth = ref(1);
   const relTypes = ref<string[]>([...DEFAULT_GRAPH_REL_TYPES]);
+  /** Inclusive floor 0–1; 0 = no filter. */
+  const minConfidence = ref(0);
   const nodes = ref<GraphNode[]>([]);
   const edges = ref<GraphEdge[]>([]);
   const loading = ref(false);
@@ -21,6 +24,7 @@ export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
   const pathBusy = ref(false);
   const pathError = ref('');
   const mapVisible = ref(true);
+  let scrubTimer: number | undefined;
 
   /** Nodes/edges to draw on the COP (expand neighborhood or path). */
   const mapNodes = computed(() => {
@@ -34,8 +38,14 @@ export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
     return edges.value;
   });
   const highlightIds = computed(() => {
-    if (pathResult.value?.found) return new Set(pathResult.value.path);
-    if (centerId.value) return new Set([centerId.value]);
+    if (pathResult.value?.found) {
+      return new Set(
+        pathResult.value.path.map((id) =>
+          id.startsWith('object:') ? id : `object:${id}`
+        )
+      );
+    }
+    if (centerId.value) return new Set([`object:${centerId.value}`]);
     return new Set<string>();
   });
 
@@ -74,6 +84,11 @@ export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
     pathError.value = '';
   }
 
+  function setMinConfidence(v: number) {
+    const n = Number(v);
+    minConfidence.value = Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+  }
+
   function setDepth(d: number) {
     depth.value = Math.min(Math.max(Math.floor(d) || 1, 1), 3);
   }
@@ -103,12 +118,15 @@ export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
     loading.value = true;
     error.value = '';
     try {
+      const clock = useMissionClockStore();
       const { data } = await graphApi.getGraph('ontology', {
         center: centerId.value,
         depth: depth.value,
         // Deeper hops need headroom — depth-1 hubs (cities) can fill 150 alone.
         limit: Math.min(80 + depth.value * 100, 400),
         relTypes: relTypes.value,
+        minConfidence: minConfidence.value > 0 ? minConfidence.value : undefined,
+        asOf: clock.isScrubbing ? clock.asOfIso : undefined,
       });
       nodes.value = data.nodes || [];
       edges.value = data.edges || [];
@@ -129,11 +147,14 @@ export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
     pathBusy.value = true;
     pathError.value = '';
     try {
+      const clock = useMissionClockStore();
       const { data } = await graphApi.getGraphPath({
         from: centerId.value,
         to: pathToId.value,
         maxDepth: Math.max(depth.value + 2, 5),
         relTypes: relTypes.value,
+        minConfidence: minConfidence.value > 0 ? minConfidence.value : undefined,
+        asOf: clock.isScrubbing ? clock.asOfIso : undefined,
       });
       pathResult.value = data;
       if (!data.found) {
@@ -152,12 +173,39 @@ export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
     pathError.value = '';
   }
 
+  function scheduleScrubRefresh() {
+    if (scrubTimer != null) window.clearTimeout(scrubTimer);
+    scrubTimer = window.setTimeout(() => {
+      scrubTimer = undefined;
+      if (!open.value || !centerId.value) return;
+      void expand();
+      if (pathToId.value) void findPath();
+    }, 400);
+  }
+
+  watch(
+    () => useMissionClockStore().mode,
+    (mode, prev) => {
+      if (!open.value || !prev || mode === prev) return;
+      scheduleScrubRefresh();
+    }
+  );
+
+  watch(
+    () => useMissionClockStore().missionTimeMs,
+    () => {
+      if (!open.value || !useMissionClockStore().isScrubbing) return;
+      scheduleScrubRefresh();
+    }
+  );
+
   return {
     open,
     centerId,
     centerLabel,
     depth,
     relTypes,
+    minConfidence,
     nodes,
     edges,
     loading,
@@ -175,6 +223,7 @@ export const useLinkAnalysisStore = defineStore('linkAnalysis', () => {
     close,
     setCenter,
     setPathTarget,
+    setMinConfidence,
     setDepth,
     toggleRelType,
     expand,

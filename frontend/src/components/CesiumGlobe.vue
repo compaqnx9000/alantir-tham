@@ -47,6 +47,12 @@ onMounted(() => {
     baseLayer,
     infoBox: false,
     selectionIndicator: false,
+    // Needed so brief / print can read the COP canvas via toDataURL.
+    contextOptions: {
+      webgl: {
+        preserveDrawingBuffer: true,
+      },
+    },
   });
 
   viewer.scene.backgroundColor = C.Color.BLACK;

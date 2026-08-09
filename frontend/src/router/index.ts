@@ -8,6 +8,7 @@ import AreaManager from '@/views/AreaManager.vue';
 import AlertCenter from '@/views/AlertCenter.vue';
 import AIAnalysis from '@/views/AIAnalysis.vue';
 import GraphView from '@/views/GraphView.vue';
+import AuditLogView from '@/views/AuditLogView.vue';
 
 const routes = [
   {
@@ -53,6 +54,12 @@ const routes = [
         meta: { titleKey: 'page.analysis' },
       },
       { path: 'graph', name: 'Graph', component: GraphView, meta: { titleKey: 'page.graph' } },
+      {
+        path: 'audit',
+        name: 'Audit',
+        component: AuditLogView,
+        meta: { titleKey: 'page.audit' },
+      },
     ],
   },
 ];

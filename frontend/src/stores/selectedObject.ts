@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { getObjectTrack, type TrackPoint } from '@/api/objects';
 import { useRecentObjectsStore } from '@/stores/recentObjects';
+import { useMissionClockStore } from '@/stores/missionClock';
 
 /** Shared selection for ObjectPanel + search + vessel popup + W8 timeline. */
 export const useSelectedObjectStore = defineStore('selectedObject', () => {
@@ -255,7 +256,9 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
     stopPlayback();
     trackObjectId.value = id;
     try {
-      const res = await getObjectTrack(id, 400);
+      const clock = useMissionClockStore();
+      const asOf = clock.isScrubbing ? clock.asOfIso : undefined;
+      const res = await getObjectTrack(id, 400, asOf);
       if (seq !== trackSeq) return;
       const pts = res.data?.data?.points || [];
       trackPoints.value = pts;

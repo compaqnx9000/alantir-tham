@@ -71,13 +71,20 @@ export function ensureAreaObject(body: { id: string; name?: string; type?: strin
   return client.post<{ ok: boolean; data: OntologyObject }>('/objects/ensure/area', body);
 }
 
-export function getObject(id: string) {
-  return client.get<{ ok: boolean; data: ObjectDetail }>(`/objects/${id}`);
+export function getObject(id: string, opts?: { asOf?: string }) {
+  return client.get<{ ok: boolean; data: ObjectDetail }>(`/objects/${id}`, {
+    params: { asOf: opts?.asOf || undefined },
+  });
 }
 
-export function getObjectByAlias(scheme: string, value: string) {
+export function getObjectByAlias(
+  scheme: string,
+  value: string,
+  opts?: { asOf?: string }
+) {
   return client.get<{ ok: boolean; data: ObjectDetail }>(
-    `/objects/by-alias/${encodeURIComponent(scheme)}/${encodeURIComponent(value)}`
+    `/objects/by-alias/${encodeURIComponent(scheme)}/${encodeURIComponent(value)}`,
+    { params: { asOf: opts?.asOf || undefined } }
   );
 }
 
@@ -100,9 +107,9 @@ export interface ObjectTrack {
   points: TrackPoint[];
 }
 
-export function getObjectTrack(id: string, limit = 300) {
+export function getObjectTrack(id: string, limit = 300, asOf?: string) {
   return client.get<{ ok: boolean; data: ObjectTrack }>(`/objects/${id}/track`, {
-    params: { limit },
+    params: { limit, asOf: asOf || undefined },
   });
 }
 

@@ -32,6 +32,8 @@ export const useAiStore = defineStore('ai', () => {
         content: data.answer,
         type: data.type,
         context: data.context,
+        citations: data.citations,
+        suggested: data.suggested,
       });
     } catch (err: any) {
       messages.value.push({

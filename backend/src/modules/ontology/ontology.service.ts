@@ -1,4 +1,5 @@
 import { pool } from '../../db';
+import { appendObjectVisibility } from '../acl/acl';
 
 export type ObjectType =
   | 'vessel'
@@ -1605,9 +1606,16 @@ export async function searchObjects(opts: {
   south?: number;
   east?: number;
   north?: number;
+  /** When set with viewAll=false, restrict to own / case-pinned objects. */
+  accessUserId?: string | null;
+  viewAll?: boolean;
 }): Promise<ObjectSearchResult> {
   const limit = Math.min(Math.max(opts.limit || 50, 1), 500);
   const { where, params } = buildObjectSearchWhere(opts);
+  appendObjectVisibility(where, params, {
+    userId: opts.accessUserId,
+    viewAll: opts.viewAll,
+  });
 
   const listParams = [...params, limit];
   // Facets ignore type filter so histogram stays useful while drilling a type.
@@ -1617,6 +1625,10 @@ export async function searchObjects(opts: {
     south: opts.south,
     east: opts.east,
     north: opts.north,
+  });
+  appendObjectVisibility(facetQ.where, facetQ.params, {
+    userId: opts.accessUserId,
+    viewAll: opts.viewAll,
   });
   const [res, facetRes, statusFacetRes] = await Promise.all([
     pool.query(
@@ -1668,18 +1680,41 @@ export async function searchObjects(opts: {
   };
 }
 
+/** Resolve optional asOf query to ISO timestamptz (defaults to now). */
+export function resolveAsOf(asOf?: Date | string | null): string {
+  if (asOf == null || asOf === '') return new Date().toISOString();
+  const d = asOf instanceof Date ? asOf : new Date(String(asOf));
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
 export async function listObservations(
   objectId: string,
-  limit = 50
+  limit = 50,
+  asOf?: Date | string | null
 ): Promise<ObservationRow[]> {
+  const cap = Math.min(limit, 200);
+  if (asOf == null || asOf === '') {
+    const res = await pool.query(
+      `SELECT id, object_id, source, external_id, observed_at, ingested_at, payload,
+              ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng
+       FROM observations
+       WHERE object_id = $1
+       ORDER BY observed_at DESC
+       LIMIT $2`,
+      [objectId, cap]
+    );
+    return res.rows.map(mapObservation);
+  }
+  const at = resolveAsOf(asOf);
   const res = await pool.query(
     `SELECT id, object_id, source, external_id, observed_at, ingested_at, payload,
             ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng
      FROM observations
      WHERE object_id = $1
+       AND observed_at <= $2::timestamptz
      ORDER BY observed_at DESC
-     LIMIT $2`,
-    [objectId, Math.min(limit, 200)]
+     LIMIT $3`,
+    [objectId, at, cap]
   );
   return res.rows.map(mapObservation);
 }
@@ -1733,17 +1768,24 @@ export async function listPositionsAsOf(opts: {
   asOf: Date | string;
   type?: string;
   limit?: number;
+  accessUserId?: string | null;
+  viewAll?: boolean;
 }): Promise<SnapshotPosition[]> {
   const asOf =
     opts.asOf instanceof Date ? opts.asOf.toISOString() : String(opts.asOf);
   const type = opts.type?.trim() || undefined;
   const cap = Math.min(Math.max(opts.limit ?? 800, 1), 2000);
   const params: any[] = [asOf];
-  let typeClause = '';
+  const whereExtra: string[] = [];
   if (type) {
     params.push(type);
-    typeClause = `AND o.type = $${params.length}`;
+    whereExtra.push(`o.type = $${params.length}`);
   }
+  appendObjectVisibility(whereExtra, params, {
+    userId: opts.accessUserId,
+    viewAll: opts.viewAll,
+  });
+  const visSql = whereExtra.length ? `AND ${whereExtra.join(' AND ')}` : '';
   params.push(cap);
   const limitIdx = params.length;
 
@@ -1768,7 +1810,7 @@ export async function listPositionsAsOf(opts: {
      WHERE obs.geom IS NOT NULL
        AND obs.observed_at <= $1::timestamptz
        AND o.status NOT IN ('archived', 'merged')
-       ${typeClause}
+       ${visSql}
      ORDER BY o.id, obs.observed_at DESC
      LIMIT $${limitIdx}`,
     params
@@ -1829,19 +1871,38 @@ export async function listPositionsAsOf(opts: {
 /** Chronological positioned observations for timeline playback. */
 export async function listObservationTrack(
   objectId: string,
-  limit = 300
+  limit = 300,
+  asOf?: Date | string | null
 ): Promise<TrackPoint[]> {
   const cap = Math.min(Math.max(limit, 1), 1000);
-  const res = await pool.query(
-    `SELECT id, source, observed_at, payload,
-            ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng
-     FROM observations
-     WHERE object_id = $1
-       AND geom IS NOT NULL
-     ORDER BY observed_at ASC
-     LIMIT $2`,
-    [objectId, cap]
-  );
+  const at = asOf != null && asOf !== '' ? resolveAsOf(asOf) : null;
+
+  const res = at
+    ? await pool.query(
+        `SELECT id, source, observed_at, payload,
+                ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng
+         FROM (
+           SELECT id, source, observed_at, payload, geom
+           FROM observations
+           WHERE object_id = $1
+             AND geom IS NOT NULL
+             AND observed_at <= $2::timestamptz
+           ORDER BY observed_at DESC
+           LIMIT $3
+         ) t
+         ORDER BY observed_at ASC`,
+        [objectId, at, cap]
+      )
+    : await pool.query(
+        `SELECT id, source, observed_at, payload,
+                ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lng
+         FROM observations
+         WHERE object_id = $1
+           AND geom IS NOT NULL
+         ORDER BY observed_at ASC
+         LIMIT $2`,
+        [objectId, cap]
+      );
 
   const points: TrackPoint[] = res.rows
     .map((row: any) => {
@@ -1862,11 +1923,14 @@ export async function listObservationTrack(
     })
     .filter(Boolean) as TrackPoint[];
 
-  // Append current object position as tip if newer / missing.
+  // Append current object position as tip if newer / missing (skip future tip when scrubbing).
   const obj = await getObjectById(objectId);
   if (obj?.lat != null && obj?.lng != null) {
     const last = points[points.length - 1];
     const tipTime = obj.lastSeen || new Date().toISOString();
+    if (at && new Date(tipTime).getTime() > new Date(at).getTime()) {
+      return points;
+    }
     const moved =
       !last ||
       Math.abs(last.lat - obj.lat) > 1e-5 ||
@@ -1889,7 +1953,11 @@ export async function listObservationTrack(
   return points;
 }
 
-export async function listLinks(objectId: string): Promise<ObjectLinkRow[]> {
+export async function listLinks(
+  objectId: string,
+  asOf?: Date | string | null
+): Promise<ObjectLinkRow[]> {
+  const at = resolveAsOf(asOf);
   const res = await pool.query(
     `SELECT l.id, l.rel_type, l.confidence, l.valid_from, l.valid_to, l.props,
             l.src_id, l.dst_id,
@@ -1899,10 +1967,11 @@ export async function listLinks(objectId: string): Promise<ObjectLinkRow[]> {
      JOIN objects s ON s.id = l.src_id
      JOIN objects d ON d.id = l.dst_id
      WHERE (l.src_id = $1 OR l.dst_id = $1)
-       AND (l.valid_to IS NULL OR l.valid_to > NOW())
+       AND (l.valid_from IS NULL OR l.valid_from <= $2::timestamptz)
+       AND (l.valid_to IS NULL OR l.valid_to > $2::timestamptz)
      ORDER BY l.created_at DESC
      LIMIT 100`,
-    [objectId]
+    [objectId, at]
   );
   return res.rows.map(mapLink);
 }

@@ -10,6 +10,8 @@ export interface GraphEdge {
   source: string;
   target: string;
   label: string;
+  /** 0–1 when provided by ontology links. */
+  confidence?: number;
 }
 
 export interface GraphData {

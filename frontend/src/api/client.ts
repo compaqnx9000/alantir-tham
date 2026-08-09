@@ -3,7 +3,8 @@ import { getApiBaseUrl } from '@/runtimeConfig';
 
 const client = axios.create({
   baseURL: getApiBaseUrl(),
-  timeout: 8000,
+  // Cloud RTT can spike; 8s caused false "login failed" on slow links.
+  timeout: 30000,
 });
 
 client.interceptors.request.use((config) => {
@@ -17,7 +18,10 @@ client.interceptors.request.use((config) => {
 client.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status;
+    const url = String(error.config?.url || '');
+    const isAuthAttempt = url.includes('/auth/login') || url.includes('/auth/register');
+    if (status === 401 && !isAuthAttempt) {
       localStorage.removeItem('sa_token');
       const path = window.location.pathname;
       if (path !== '/login') {

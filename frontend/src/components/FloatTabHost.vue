@@ -59,6 +59,8 @@ import { computed, onUnmounted, ref } from 'vue';
 import { useRightDockStore, type RightDockPanelId } from '@/stores/rightDock';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useLinkAnalysisStore } from '@/stores/linkAnalysis';
+import { useInvestigationStore } from '@/stores/investigation';
+import { useWatchlistStore } from '@/stores/watchlist';
 import { useI18n } from '@/composables/useI18n';
 
 const emit = defineEmits<{ (e: 'close-intel'): void }>();
@@ -66,6 +68,8 @@ const { t } = useI18n();
 const dock = useRightDockStore();
 const selectedObject = useSelectedObjectStore();
 const linkAnalysis = useLinkAnalysisStore();
+const investigation = useInvestigationStore();
+const watchlist = useWatchlistStore();
 
 const TEAR_THRESHOLD_PX = 22;
 
@@ -116,6 +120,14 @@ function closeTab(id: RightDockPanelId) {
   }
   if (id === 'links') {
     linkAnalysis.close();
+    return;
+  }
+  if (id === 'investigation') {
+    investigation.open = false;
+    return;
+  }
+  if (id === 'watchlist') {
+    watchlist.closePanel();
     return;
   }
   emit('close-intel');

@@ -26,7 +26,7 @@ export interface BasesFacets {
 
 const DEFAULT_BASES: BasesLayerSettings = {
   color: '#e85d5d',
-  pixelSize: 7,
+  pixelSize: 8,
   countries: [],
   branches: [],
   facilityTypes: [],

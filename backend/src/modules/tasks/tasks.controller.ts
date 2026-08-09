@@ -58,6 +58,7 @@ router.post('/', async (req: Request, res: Response) => {
       status: body.status,
       sopTemplateId: body.sopTemplateId ?? body.sop_template_id,
       sopProgress: body.sopProgress ?? body.sop_progress,
+      priority: body.priority,
     });
     res.status(201).json({ ok: true, data: row });
   } catch (err: any) {
