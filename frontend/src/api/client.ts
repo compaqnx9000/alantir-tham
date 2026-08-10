@@ -24,9 +24,11 @@ client.interceptors.response.use(
     if (status === 401 && !isAuthAttempt) {
       localStorage.removeItem('sa_token');
       const path = window.location.pathname;
-      if (path !== '/login') {
+      const base = String(import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+      const loginPath = `${base}/login` || '/login';
+      if (path !== loginPath && !path.endsWith('/login')) {
         const redirect = encodeURIComponent(path + window.location.search);
-        window.location.href = `/login?redirect=${redirect}`;
+        window.location.href = `${loginPath}?redirect=${redirect}`;
       }
     }
     return Promise.reject(error);

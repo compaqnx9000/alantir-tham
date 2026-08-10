@@ -33,6 +33,14 @@ PROMPTS = {
         "要求：不超过 450 字；只使用给定事实，不要编造坐标/身份；若某类数据缺失请明确写「无」。"
         "不要输出 Markdown 代码块。"
     ),
+    "coa": (
+        "你是作战行动方案（COA）参谋。仅依据给定调查/告警上下文，生成 2～4 个互斥备选行动方案。\n"
+        "必须只输出一个 JSON 数组（不要 Markdown 代码围栏、不要前后说明），元素形如：\n"
+        '{"title":"短标题","summary":"含评分理由的中文摘要≤120字",'
+        '"score":{"risk":1-5,"cost":1-5,"time":1-5,"feasibility":1-5,"rationale":"一句评分理由"},'
+        '"steps":[{"id":"s1","label":"步骤中文"}]}\n'
+        "规则：分数为整数 1–5；steps 3～6 步；方案之间策略差异明显；勿编造未给出的坐标/身份。"
+    ),
 }
 
 
@@ -41,12 +49,12 @@ async def analyze(payload: AnalyzeRequest):
     if payload.type not in PROMPTS:
         raise HTTPException(
             status_code=400,
-            detail="type must be summary, anomaly, forecast, report or investigation",
+            detail="type must be summary, anomaly, forecast, report, investigation or coa",
         )
 
     llm = ChatOpenAI(
         model=os.getenv("LLM_MODEL", "gpt-3.5-turbo"),
-        temperature=0,
+        temperature=0.2 if payload.type == "coa" else 0,
         openai_api_key=os.getenv("OPENAI_API_KEY"),
         openai_api_base=os.getenv("OPENAI_BASE_URL"),
     )
@@ -55,9 +63,11 @@ async def analyze(payload: AnalyzeRequest):
     if payload.question:
         system += f"\n用户额外关注点：{payload.question}"
 
-    if payload.type == "investigation":
+    if payload.type in ("investigation", "coa"):
         if not payload.context or not isinstance(payload.context, dict):
-            raise HTTPException(status_code=400, detail="investigation analyze requires context")
+            raise HTTPException(
+                status_code=400, detail=f"{payload.type} analyze requires context"
+            )
         context = payload.context
     else:
         tracks = await targets.get_active_targets(payload.token)

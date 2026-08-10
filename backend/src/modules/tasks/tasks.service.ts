@@ -25,6 +25,7 @@ export interface TaskRow {
   alertId: string | null;
   objectId: string | null;
   investigationId: string | null;
+  coaPlanId: string | null;
   title: string;
   status: TaskStatus;
   assignee: string | null;
@@ -74,6 +75,7 @@ function mapTask(row: any): TaskRow {
     alertId: row.alert_id ?? null,
     objectId: row.object_id ?? null,
     investigationId: row.investigation_id ?? null,
+    coaPlanId: row.coa_plan_id ?? null,
     title: row.title || '',
     status,
     assignee: row.assignee ?? null,
@@ -173,6 +175,7 @@ export async function createTask(input: {
   alertId?: string | null;
   objectId?: string | null;
   investigationId?: string | null;
+  coaPlanId?: string | null;
   assignee?: string | null;
   dueAt?: string | null;
   notes?: string;
@@ -200,15 +203,16 @@ export async function createTask(input: {
 
   const res = await pool.query(
     `INSERT INTO tasks (
-       alert_id, object_id, investigation_id, title, status, assignee, due_at, notes,
+       alert_id, object_id, investigation_id, coa_plan_id, title, status, assignee, due_at, notes,
        sop_template_id, sop_progress, priority
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12)
      RETURNING *`,
     [
       input.alertId || null,
       input.objectId || null,
       input.investigationId || null,
+      input.coaPlanId || null,
       title.slice(0, 200),
       input.status || 'open',
       input.assignee || null,
@@ -377,7 +381,30 @@ export async function updateTask(
     ]
   );
   if (!res.rows[0]) return null;
-  return getTask(id);
+  const updated = await getTask(id);
+
+  // COA closed loop: task done → write result back onto linked plan.
+  if (
+    updated &&
+    patch.status === 'done' &&
+    cur.status !== 'done' &&
+    updated.coaPlanId &&
+    updated.investigationId
+  ) {
+    try {
+      const { writeCoaResult } = await import('../coa/coa.service');
+      await writeCoaResult({
+        investigationId: updated.investigationId,
+        planId: updated.coaPlanId,
+        resultNotes: `Task ${updated.id.slice(0, 8)} marked done: ${updated.title}`.slice(0, 4000),
+        markExecuted: true,
+      });
+    } catch (err: any) {
+      console.warn('[tasks] COA writeback failed', err?.message || err);
+    }
+  }
+
+  return updated;
 }
 
 export async function toggleSopStep(

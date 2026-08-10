@@ -1,5 +1,6 @@
 import { Request, Response, Router } from 'express';
 import { requireAuth } from '../../middleware/auth.middleware';
+import { auditReq } from '../audit/audit.service';
 import * as watchlists from './watchlists.service';
 import type { WatchTargetType } from './watchlists.service';
 
@@ -28,8 +29,87 @@ router.get('/hits', async (req: Request, res: Response) => {
   try {
     if (!req.user?.id) return res.status(401).json({ ok: false, message: 'Unauthorized' });
     const limit = req.query.limit != null ? Number(req.query.limit) : 50;
-    const data = await watchlists.listWatchHits(req.user.id, limit);
+    const watchItemId = req.query.watchItemId
+      ? String(req.query.watchItemId)
+      : req.query.watch_item_id
+        ? String(req.query.watch_item_id)
+        : null;
+    const data = await watchlists.listWatchHits(req.user.id, { limit, watchItemId });
     res.json({ ok: true, data });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+/** POST /api/watchlists/hits/read — mark hits read */
+router.post('/hits/read', async (req: Request, res: Response) => {
+  try {
+    if (!req.user?.id) return res.status(401).json({ ok: false, message: 'Unauthorized' });
+    const body = req.body || {};
+    const count = await watchlists.markHitsRead(req.user.id, {
+      all: Boolean(body.all),
+      hitIds: Array.isArray(body.hitIds) ? body.hitIds.map(String) : undefined,
+      watchItemId: body.watchItemId || body.watch_item_id || null,
+    });
+    res.json({ ok: true, data: { count } });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+/** PATCH /api/watchlists/:id — note / notify */
+router.patch('/:id', async (req: Request, res: Response) => {
+  try {
+    if (!req.user?.id) return res.status(401).json({ ok: false, message: 'Unauthorized' });
+    const body = req.body || {};
+    const prev = (await watchlists.listWatchItems(req.user.id)).find((x) => x.id === req.params.id);
+    const row = await watchlists.patchWatchItem(req.user.id, req.params.id, {
+      note: body.note,
+      notifyEnabled:
+        body.notifyEnabled != null
+          ? Boolean(body.notifyEnabled)
+          : body.notify_enabled != null
+            ? Boolean(body.notify_enabled)
+            : undefined,
+      notifyWebhook: body.notifyWebhook ?? body.notify_webhook,
+      notifyEmail: body.notifyEmail ?? body.notify_email,
+    });
+    if (!row) return res.status(404).json({ ok: false, message: 'Not found' });
+
+    if (
+      body.notifyEnabled != null ||
+      body.notify_enabled != null
+    ) {
+      const enabled = row.notifyEnabled !== false;
+      const was = prev ? prev.notifyEnabled !== false : true;
+      if (enabled !== was) {
+        auditReq(req, {
+          action: enabled ? 'watchlist.unmute' : 'watchlist.mute',
+          entityType: 'watch_item',
+          entityId: row.id,
+          summary: `${enabled ? 'Unmuted' : 'Muted'} watch ${row.targetType}:${row.targetId.slice(0, 8)}`,
+          detail: {
+            targetType: row.targetType,
+            targetId: row.targetId,
+            notifyEnabled: enabled,
+          },
+        });
+      }
+    }
+    if (body.notifyWebhook != null || body.notify_webhook != null || body.notifyEmail != null || body.notify_email != null) {
+      auditReq(req, {
+        action: 'watchlist.notify_channels',
+        entityType: 'watch_item',
+        entityId: row.id,
+        summary: `Updated notify channels for ${row.targetType}:${row.targetId.slice(0, 8)}`,
+        detail: {
+          hasWebhook: Boolean(row.notifyWebhook),
+          hasEmail: Boolean(row.notifyEmail),
+        },
+      });
+    }
+
+    res.json({ ok: true, data: row });
   } catch (err: any) {
     res.status(500).json({ ok: false, message: err.message });
   }
@@ -67,6 +147,13 @@ router.post('/', async (req: Request, res: Response) => {
       targetId,
       note: body.note,
     });
+    auditReq(req, {
+      action: 'watchlist.add',
+      entityType: 'watch_item',
+      entityId: row.id,
+      summary: `Added watch ${targetType}:${targetId.slice(0, 8)}`,
+      detail: { targetType, targetId },
+    });
     res.status(201).json({ ok: true, data: row });
   } catch (err: any) {
     const status = err?.status === 404 ? 404 : err?.status === 400 ? 400 : 500;
@@ -86,6 +173,13 @@ router.delete('/by-target/:targetType/:targetId', async (req: Request, res: Resp
       req.params.targetId
     );
     if (!ok) return res.status(404).json({ ok: false, message: 'Not found' });
+    auditReq(req, {
+      action: 'watchlist.remove',
+      entityType: 'watch_item',
+      entityId: null,
+      summary: `Removed watch ${targetType}:${String(req.params.targetId).slice(0, 8)}`,
+      detail: { targetType, targetId: req.params.targetId },
+    });
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ ok: false, message: err.message });
@@ -96,8 +190,21 @@ router.delete('/by-target/:targetType/:targetId', async (req: Request, res: Resp
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     if (!req.user?.id) return res.status(401).json({ ok: false, message: 'Unauthorized' });
+    const items = await watchlists.listWatchItems(req.user.id);
+    const prev = items.find((x) => x.id === req.params.id);
     const ok = await watchlists.removeWatchItem(req.user.id, req.params.id);
     if (!ok) return res.status(404).json({ ok: false, message: 'Not found' });
+    auditReq(req, {
+      action: 'watchlist.remove',
+      entityType: 'watch_item',
+      entityId: req.params.id,
+      summary: prev
+        ? `Removed watch ${prev.targetType}:${prev.targetId.slice(0, 8)}`
+        : `Removed watch ${req.params.id.slice(0, 8)}`,
+      detail: prev
+        ? { targetType: prev.targetType, targetId: prev.targetId }
+        : undefined,
+    });
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ ok: false, message: err.message });

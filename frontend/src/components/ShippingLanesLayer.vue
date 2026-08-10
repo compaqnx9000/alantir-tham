@@ -5,11 +5,12 @@ import { onMounted, onUnmounted, watch } from 'vue';
 import * as Cesium from 'cesium';
 import { useOverlaysStore } from '@/stores/overlays';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/shipping-lanes.json';
+const DATA_URL = publicUrl('data/shipping-lanes.json');
 const overlays = useOverlaysStore();
 
 type LaneType = 'Major' | 'Middle' | 'Minor' | string;

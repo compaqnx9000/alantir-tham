@@ -19,12 +19,13 @@ import {
 import { useMissionClockStore } from '@/stores/missionClock';
 import type { EarthquakeFeature } from '@/types/earthquake';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import EarthquakePopup from '@/components/EarthquakePopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/all_week.geojson';
+const DATA_URL = publicUrl('data/all_week.geojson');
 const overlays = useOverlaysStore();
 const mission = useMissionClockStore();
 

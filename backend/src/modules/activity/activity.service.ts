@@ -11,7 +11,11 @@ export type ActivityKind =
   | 'from_alert'
   | 'update'
   | 'system'
-  | 'sla_escalate';
+  | 'sla_escalate'
+  | 'coa_generate'
+  | 'coa_select'
+  | 'coa_assign'
+  | 'coa_result';
 
 export type ActivityRow = {
   id: string;

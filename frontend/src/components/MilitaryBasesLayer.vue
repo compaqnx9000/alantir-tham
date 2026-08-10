@@ -17,6 +17,7 @@ import { ensureMilitaryBaseObject } from '@/api/objects';
 import type { MilitaryBase } from '@/types/militaryBase';
 import { militaryBaseAliasKey } from '@/types/militaryBase';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import {
   getMilitaryBaseSymbolCanvas,
   militaryBaseSymbolDims,
@@ -28,7 +29,7 @@ import MilitaryBasePopup from '@/components/MilitaryBasePopup.vue';
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/military-bases-full.json';
+const DATA_URL = publicUrl('data/military-bases-full.json');
 /** Billboard creates are expensive — batch so the UI stays responsive. */
 const BUILD_CHUNK = 2000;
 

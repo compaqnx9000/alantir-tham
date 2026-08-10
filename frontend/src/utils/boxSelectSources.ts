@@ -2,6 +2,7 @@ import type { OntologyObject } from '@/api/objects';
 import { ensureMilitaryBaseObject, ensurePortObject } from '@/api/objects';
 import type { MilitaryBase } from '@/types/militaryBase';
 import { militaryBaseAliasKey } from '@/types/militaryBase';
+import { publicUrl } from '@/utils/publicUrl';
 
 export interface ScreenBBox {
   minX: number;
@@ -38,7 +39,7 @@ let portsCache: Array<{
 
 async function loadBases() {
   if (basesCache) return basesCache;
-  const res = await fetch('/data/military-bases-full.json');
+  const res = await fetch(publicUrl('data/military-bases-full.json'));
   if (!res.ok) throw new Error(`bases ${res.status}`);
   const raw = (await res.json()) as MilitaryBase[];
   basesCache = raw
@@ -56,7 +57,7 @@ async function loadBases() {
 
 async function loadPorts() {
   if (portsCache) return portsCache;
-  const res = await fetch('/data/ports.json');
+  const res = await fetch(publicUrl('data/ports.json'));
   if (!res.ok) throw new Error(`ports ${res.status}`);
   const raw = (await res.json()) as any[];
   portsCache = raw

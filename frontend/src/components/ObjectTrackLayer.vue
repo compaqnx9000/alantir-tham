@@ -13,12 +13,29 @@ const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
 const store = useSelectedObjectStore();
-const { trackPoints, trackIndex, open, trackObjectId } = storeToRefs(store);
+const { trackPoints, trackIndexFloat, open, trackObjectId, trackCursor, peerTracks } =
+  storeToRefs(store);
 
 let trackEntity: any = null;
 let cursorEntity: any = null;
+const peerEntities = new Map<string, any>();
 let builtForObject: string | null = null;
 let builtPointCount = 0;
+
+function clearPeers() {
+  if (!isViewerAlive(props.viewer)) {
+    peerEntities.clear();
+    return;
+  }
+  for (const [id, ent] of peerEntities) {
+    try {
+      props.viewer.entities.remove(ent);
+    } catch {
+      /* ignore */
+    }
+    peerEntities.delete(id);
+  }
+}
 
 function clearEntities() {
   if (!isViewerAlive(props.viewer)) {
@@ -26,6 +43,7 @@ function clearEntities() {
     cursorEntity = null;
     builtForObject = null;
     builtPointCount = 0;
+    peerEntities.clear();
     return;
   }
   const entities = props.viewer.entities;
@@ -37,35 +55,27 @@ function clearEntities() {
       // ignore
     }
   }
+  clearPeers();
   trackEntity = null;
   cursorEntity = null;
   builtForObject = null;
   builtPointCount = 0;
 }
 
-function ensureTrackPolyline(pts: { lat: number; lng: number }[]) {
-  if (!isViewerAlive(props.viewer) || pts.length < 2) {
-    if (trackEntity) {
-      try {
-        props.viewer.entities.remove(trackEntity);
-      } catch {
-        // ignore
-      }
-      trackEntity = null;
-    }
-    return;
-  }
+function ensureTrackPolyline(pts: { lat: number; lng: number }[], id: string, color: string) {
+  if (!isViewerAlive(props.viewer) || pts.length < 2) return null;
   const positions = pts.map((p) => C.Cartesian3.fromDegrees(p.lng, p.lat, 120));
-  if (trackEntity) {
-    trackEntity.polyline.positions = positions;
-    return;
+  let ent = props.viewer.entities.getById(id);
+  if (ent) {
+    ent.polyline.positions = positions;
+    return ent;
   }
-  trackEntity = props.viewer.entities.add({
-    id: 'ontology-object-track',
+  return props.viewer.entities.add({
+    id,
     polyline: {
       positions,
-      width: 2.5,
-      material: C.Color.fromCssColorString('#d4a017').withAlpha(0.85),
+      width: id === 'ontology-object-track' ? 2.5 : 1.8,
+      material: C.Color.fromCssColorString(color).withAlpha(0.85),
       clampToGround: false,
       arcType: C.ArcType.GEODESIC,
     },
@@ -111,6 +121,29 @@ function ensureCursor(cur: { lat: number; lng: number; observedAt: string }) {
   });
 }
 
+function syncPeers() {
+  if (!isViewerAlive(props.viewer)) return;
+  const wanted = new Set(peerTracks.value.map((p) => p.objectId));
+  for (const id of [...peerEntities.keys()]) {
+    if (!wanted.has(id)) {
+      try {
+        props.viewer.entities.remove(peerEntities.get(id));
+      } catch {
+        /* ignore */
+      }
+      peerEntities.delete(id);
+    }
+  }
+  for (const peer of peerTracks.value) {
+    const ent = ensureTrackPolyline(
+      peer.points,
+      `ontology-peer-track-${peer.objectId}`,
+      peer.color
+    );
+    if (ent) peerEntities.set(peer.objectId, ent);
+  }
+}
+
 function syncGraphics() {
   try {
     if (!open.value || !isViewerAlive(props.viewer)) {
@@ -128,37 +161,35 @@ function syncGraphics() {
       oid !== builtForObject || pts.length !== builtPointCount || !cursorEntity;
 
     if (needRebuild) {
-      // Drop stale entities once when the track identity changes.
       if (oid !== builtForObject || pts.length !== builtPointCount) {
         clearEntities();
       }
-      ensureTrackPolyline(pts);
+      trackEntity = ensureTrackPolyline(pts, 'ontology-object-track', '#d4a017');
       builtForObject = oid;
       builtPointCount = pts.length;
     }
 
-    const i = Math.min(Math.max(trackIndex.value, 0), pts.length - 1);
-    ensureCursor(pts[i]);
+    const cur = trackCursor.value;
+    if (cur) ensureCursor(cur);
+    syncPeers();
   } catch (err) {
     console.warn('[ObjectTrackLayer] sync failed', err);
   }
 }
 
-// Avoid deep:true — it can re-fire constantly on Pinia proxies and freeze the tab.
 watch(
   () =>
     [
       Boolean(open.value),
       trackObjectId.value,
       trackPoints.value.length,
-      trackIndex.value,
+      trackIndexFloat.value,
+      peerTracks.value.length,
       props.viewer,
     ] as const,
   () => syncGraphics(),
   { immediate: true }
 );
 
-onUnmounted(() => {
-  clearEntities();
-});
+onUnmounted(() => clearEntities());
 </script>

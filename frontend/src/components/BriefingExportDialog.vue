@@ -73,8 +73,10 @@ import { useAuthStore } from '@/stores/auth';
 import { useViewPresetsStore } from '@/stores/viewPresets';
 import { analyzeInvestigation } from '@/api/ai';
 import { getAlertsForObject } from '@/api/alerts';
+import { listCoaPlans, type CoaPlan } from '@/api/coa';
 import { findNearbyByObjectId } from '@/api/objects';
 import { listTasks } from '@/api/tasks';
+import { listWatchHits, type WatchHit } from '@/api/watchlists';
 import {
   listInvestigationActivity,
   type InvestigationActivity,
@@ -136,11 +138,15 @@ function labels(): BriefingLabels {
     nearbySection: t('briefing.nearbySection'),
     alertsSection: t('briefing.alertsSection'),
     tasksSection: t('briefing.tasksSection'),
+    coaSection: t('briefing.coaSection'),
+    watchHitsSection: t('briefing.watchHitsSection'),
     activitySection: t('briefing.activitySection'),
     none: t('briefing.none'),
     shareLink: t('briefing.shareLink'),
     openTasks: t('briefing.openTasks'),
     openAlerts: t('briefing.openAlerts'),
+    coaSelected: t('briefing.coaSelected'),
+    coaScoreLine: t('briefing.coaScoreLine'),
   };
 }
 
@@ -166,6 +172,10 @@ function alertStatusLabel(status: string) {
     resolved: t('alertsFeed.resolved'),
   };
   return map[status] || status;
+}
+
+function coaStatusLabel(status: string) {
+  return t(`coa.status.${status}`, status);
 }
 
 function buildShareUrl(caseId: string) {
@@ -292,12 +302,18 @@ async function rebuild(opts?: { withAi?: boolean }) {
     const pinnedIds = objects.map((o) => o.objectId);
 
     loadingHint.value = t('briefing.loadingEvidence');
-    const [{ alerts, tasks }, nearby, activity] = await Promise.all([
+    const [{ alerts, tasks }, nearby, activity, coaPlans, watchHits] = await Promise.all([
       loadCaseScopedEvidence(pinnedIds),
       loadNearbyAroundPins(objects),
       listInvestigationActivity(inv.id, 60)
         .then((r) => r.data?.data || [])
         .catch(() => [] as InvestigationActivity[]),
+      listCoaPlans(inv.id)
+        .then((r) => r.data?.data || [])
+        .catch(() => [] as CoaPlan[]),
+      listWatchHits(40)
+        .then((r) => r.data?.data || [])
+        .catch(() => [] as WatchHit[]),
     ]);
 
     loadingHint.value = t('briefing.loadingMap');
@@ -328,6 +344,8 @@ async function rebuild(opts?: { withAi?: boolean }) {
           alerts,
           tasks,
           activity,
+          coaPlans,
+          watchHits,
         });
         const res = await analyzeInvestigation(ctx);
         aiNarrative = String(res.data?.result || '').trim();
@@ -352,6 +370,8 @@ async function rebuild(opts?: { withAi?: boolean }) {
       tasks,
       nearby,
       activity,
+      coaPlans,
+      watchHits,
       mapImageDataUrl: mapImage.value,
       camera: cameraSummary.value,
       aiNarrative: aiNarrative || undefined,
@@ -360,6 +380,7 @@ async function rebuild(opts?: { withAi?: boolean }) {
       typeLabel,
       taskStatusLabel,
       alertStatusLabel,
+      coaStatusLabel,
     };
     const L = labels();
     markdown.value = buildBriefingMarkdown(input, L);

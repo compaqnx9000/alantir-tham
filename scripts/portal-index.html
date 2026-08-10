@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ZeroGLab</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f14;
+        --fg: #e8eef5;
+        --muted: #8b9bb0;
+        --line: #1e2a38;
+        --a: #5ec8ff;
+        --b: #c9a227;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font-family: "Segoe UI", "Noto Sans SC", system-ui, sans-serif;
+        background:
+          radial-gradient(900px 500px at 20% 10%, #132033 0%, transparent 55%),
+          radial-gradient(700px 420px at 90% 80%, #1a1608 0%, transparent 50%),
+          var(--bg);
+        color: var(--fg);
+      }
+      main {
+        width: min(560px, calc(100vw - 2rem));
+        border: 1px solid var(--line);
+        background: rgba(10, 14, 20, 0.72);
+        padding: 2rem 1.5rem;
+      }
+      h1 {
+        margin: 0 0 0.35rem;
+        font-size: 1.15rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        color: var(--muted);
+        font-size: 0.92rem;
+        line-height: 1.5;
+      }
+      a {
+        display: block;
+        text-decoration: none;
+        color: inherit;
+        border: 1px solid var(--line);
+        padding: 1rem 1.1rem;
+        margin: 0 0 0.75rem;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      a:hover { background: rgba(255,255,255,0.03); }
+      a.alantir { border-color: color-mix(in srgb, var(--a) 45%, var(--line)); }
+      a.alantir:hover { border-color: var(--a); }
+      a.moon { border-color: color-mix(in srgb, var(--b) 45%, var(--line)); }
+      a.moon:hover { border-color: var(--b); }
+      .kicker {
+        display: block;
+        font-size: 0.72rem;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 0.35rem;
+      }
+      .title { font-size: 1.05rem; font-weight: 600; }
+      .path { margin-top: 0.25rem; font-size: 0.8rem; color: var(--muted); font-family: ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>ZeroGLab</h1>
+      <p>选择要打开的应用。两者路径独立，互不影响。</p>
+      <a class="alantir" href="/alantir/">
+        <span class="kicker">Situation awareness</span>
+        <span class="title">Alantir THAM</span>
+        <span class="path">/alantir/</span>
+      </a>
+      <a class="moon" href="/moon/">
+        <span class="kicker">Earth–Moon</span>
+        <span class="title">ORBITAL OBSERVER</span>
+        <span class="path">/moon/</span>
+      </a>
+    </main>
+  </body>
+</html>

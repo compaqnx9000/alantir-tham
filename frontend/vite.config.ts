@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import cesium from 'vite-plugin-cesium';
-import { existsSync } from 'fs';
+import { existsSync, cpSync, rmSync, mkdirSync } from 'fs';
 import { resolve } from 'path';
 
 // Monorepo hoists cesium to repo root locally; Docker frontend image uses ./node_modules.
@@ -21,7 +21,31 @@ function resolveCesiumBuildRoot(): string {
 
 const cesiumBuildRoot = resolveCesiumBuildRoot();
 
+/** vite-plugin-cesium + base=/alantir/ writes dist/alantir/cesium — flatten to dist/cesium. */
+function flattenCesiumBaseNest() {
+  return {
+    name: 'flatten-cesium-base-nest',
+    closeBundle() {
+      const base = String(process.env.VITE_BASE || '/')
+        .replace(/^\/+|\/+$/g, '')
+        .trim();
+      if (!base) return;
+      const nested = resolve(__dirname, `dist/${base}/cesium`);
+      const dest = resolve(__dirname, 'dist/cesium');
+      const nestRoot = resolve(__dirname, `dist/${base}`);
+      if (!existsSync(nested)) return;
+      if (existsSync(dest)) rmSync(dest, { recursive: true, force: true });
+      mkdirSync(resolve(__dirname, 'dist'), { recursive: true });
+      cpSync(nested, dest, { recursive: true });
+      rmSync(nestRoot, { recursive: true, force: true });
+      console.log(`[flatten-cesium] moved dist/${base}/cesium -> dist/cesium`);
+    },
+  };
+}
+
 export default defineConfig({
+  // Cloud under nginx path: VITE_BASE=/alantir/ npm run build
+  base: process.env.VITE_BASE || '/',
   // Avoid colliding with Cesium's `Assets/` on case-insensitive Windows builds
   // (Linux nginx would 404 `/assets/...` if files landed in `Assets/`).
   build: {
@@ -33,6 +57,7 @@ export default defineConfig({
       cesiumBuildRootPath: cesiumBuildRoot,
       cesiumBuildPath: resolve(cesiumBuildRoot, 'Cesium'),
     }),
+    flattenCesiumBaseNest(),
   ],
   resolve: {
     alias: {

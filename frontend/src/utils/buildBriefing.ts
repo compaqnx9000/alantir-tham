@@ -1,5 +1,7 @@
 import type { Investigation, InvestigationActivity, InvestigationObject } from '@/api/investigations';
 import type { Task } from '@/api/tasks';
+import type { CoaPlan } from '@/api/coa';
+import type { WatchHit } from '@/api/watchlists';
 import type { Alert } from '@/types/alert';
 
 export interface BriefingNearbyItem {
@@ -29,11 +31,15 @@ export interface BriefingLabels {
   nearbySection: string;
   alertsSection: string;
   tasksSection: string;
+  coaSection: string;
+  watchHitsSection: string;
   activitySection: string;
   none: string;
   shareLink: string;
   openTasks: string;
   openAlerts: string;
+  coaSelected: string;
+  coaScoreLine: string;
 }
 
 export interface BriefingCameraSummary {
@@ -49,6 +55,8 @@ export interface BriefingInput {
   tasks: Task[];
   nearby?: BriefingNearbyItem[];
   activity?: InvestigationActivity[];
+  coaPlans?: CoaPlan[];
+  watchHits?: WatchHit[];
   /** data:image/... COP snapshot for HTML/print. */
   mapImageDataUrl?: string | null;
   camera?: BriefingCameraSummary | null;
@@ -59,6 +67,7 @@ export interface BriefingInput {
   typeLabel: (type: string | null | undefined) => string;
   taskStatusLabel: (status: string) => string;
   alertStatusLabel: (status: string) => string;
+  coaStatusLabel?: (status: string) => string;
 }
 
 function esc(s: string) {
@@ -180,6 +189,47 @@ export function buildBriefingMarkdown(input: BriefingInput, labels: BriefingLabe
   }
   lines.push('');
 
+  const coaPlans = input.coaPlans || [];
+  const coaPreferred = [
+    ...coaPlans.filter((p) => p.status === 'selected' || p.status === 'executed'),
+    ...coaPlans.filter((p) => p.status !== 'selected' && p.status !== 'executed'),
+  ];
+  lines.push(`## ${labels.coaSection} (${coaPlans.length})`);
+  if (!coaPreferred.length) {
+    lines.push(`- ${labels.none}`);
+  } else {
+    for (const p of coaPreferred.slice(0, 6)) {
+      const st = input.coaStatusLabel?.(p.status) || p.status;
+      const mark =
+        p.status === 'selected' || p.status === 'executed' ? ` ★ ${labels.coaSelected}` : '';
+      lines.push(`- [${st}] ${p.title}${mark}`);
+      lines.push(
+        `  ${labels.coaScoreLine}: R${p.score.risk}/C${p.score.cost}/T${p.score.time}/F${p.score.feasibility}${
+          p.score.rationale ? ` — ${p.score.rationale}` : ''
+        }`
+      );
+      if (p.summary?.trim()) lines.push(`  ${p.summary.trim().slice(0, 200)}`);
+      if (p.resultNotes?.trim()) lines.push(`  Result: ${p.resultNotes.trim().slice(0, 200)}`);
+    }
+  }
+  lines.push('');
+
+  const watchHits = input.watchHits || [];
+  lines.push(`## ${labels.watchHitsSection} (${watchHits.length})`);
+  if (!watchHits.length) {
+    lines.push(`- ${labels.none}`);
+  } else {
+    for (const h of watchHits.slice(0, 25)) {
+      const tgt = h.targetName || h.targetId?.slice(0, 8) || '—';
+      lines.push(
+        `- [${h.targetType || '—'}] ${tgt} · ${fmtTime(h.createdAt)}${
+          h.summary?.trim() ? ` — ${h.summary.trim().slice(0, 160)}` : ''
+        }`
+      );
+    }
+  }
+  lines.push('');
+
   const activity = input.activity || [];
   lines.push(`## ${labels.activitySection} (${activity.length})`);
   if (!activity.length) {
@@ -293,6 +343,8 @@ export function buildInvestigationAiContext(input: {
   alerts: Alert[];
   tasks: Task[];
   activity?: InvestigationActivity[];
+  coaPlans?: CoaPlan[];
+  watchHits?: WatchHit[];
 }) {
   const openAlerts = input.alerts
     .filter((a) => a.status === 'new' || a.status === 'ack')
@@ -318,6 +370,20 @@ export function buildInvestigationAiContext(input: {
     body: (a.body || '').slice(0, 160),
     at: a.createdAt,
   }));
+  const coa = (input.coaPlans || []).slice(0, 6).map((p) => ({
+    title: p.title,
+    status: p.status,
+    source: p.source,
+    score: p.score,
+    summary: (p.summary || '').slice(0, 160),
+    resultNotes: (p.resultNotes || '').slice(0, 120),
+  }));
+  const watchHits = (input.watchHits || []).slice(0, 15).map((h) => ({
+    targetType: h.targetType,
+    targetName: h.targetName,
+    summary: (h.summary || '').slice(0, 140),
+    at: h.createdAt,
+  }));
   return {
     case: {
       id: input.investigation.id,
@@ -342,6 +408,8 @@ export function buildInvestigationAiContext(input: {
     })),
     alerts: openAlerts,
     tasks: openTasks,
+    coa,
+    watchHits,
     activity,
   };
 }

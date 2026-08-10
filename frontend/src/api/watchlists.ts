@@ -8,6 +8,10 @@ export interface WatchItem {
   targetType: WatchTargetType;
   targetId: string;
   note: string;
+  notifyEnabled?: boolean;
+  notifyWebhook?: string;
+  notifyEmail?: string;
+  lastHitAt?: string | null;
   createdAt: string;
   targetName?: string | null;
   targetObjectType?: string | null;
@@ -22,6 +26,7 @@ export interface WatchHit {
   summary: string;
   detail: Record<string, any>;
   createdAt: string;
+  readAt?: string | null;
   targetType?: WatchTargetType;
   targetId?: string;
   targetName?: string | null;
@@ -31,10 +36,21 @@ export function listWatchItems() {
   return client.get<{ ok: boolean; data: WatchItem[] }>('/watchlists');
 }
 
-export function listWatchHits(limit = 50) {
+export function listWatchHits(limit = 50, watchItemId?: string | null) {
   return client.get<{ ok: boolean; data: WatchHit[] }>('/watchlists/hits', {
-    params: { limit },
+    params: {
+      limit,
+      ...(watchItemId ? { watchItemId } : {}),
+    },
   });
+}
+
+export function markWatchHitsRead(body: {
+  all?: boolean;
+  hitIds?: string[];
+  watchItemId?: string;
+}) {
+  return client.post<{ ok: boolean; data: { count: number } }>('/watchlists/hits/read', body);
 }
 
 export function checkWatching(targetType: WatchTargetType, targetId: string) {
@@ -49,6 +65,18 @@ export function addWatch(body: {
   note?: string;
 }) {
   return client.post<{ ok: boolean; data: WatchItem }>('/watchlists', body);
+}
+
+export function patchWatch(
+  id: string,
+  body: {
+    note?: string;
+    notifyEnabled?: boolean;
+    notifyWebhook?: string;
+    notifyEmail?: string;
+  }
+) {
+  return client.patch<{ ok: boolean; data: WatchItem }>(`/watchlists/${id}`, body);
 }
 
 export function removeWatch(id: string) {

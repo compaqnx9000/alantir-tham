@@ -18,6 +18,16 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+router.get('/:id', async (req: Request, res: Response) => {
+  try {
+    const alert = await alertService.getAlertDetails(req.params.id);
+    if (!alert) return res.status(404).json({ message: 'Not found' });
+    res.json(alert);
+  } catch (err: any) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 router.post(
   '/:id/ack',
   requireAnyPermission('alerts:ack', 'view:all'),

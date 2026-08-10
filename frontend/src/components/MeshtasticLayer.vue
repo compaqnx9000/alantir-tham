@@ -14,12 +14,13 @@ import { useOverlaysStore } from '@/stores/overlays';
 import type { MeshtasticNodeFeature } from '@/types/meshtastic';
 import { meshRoleColor, meshStatusKey } from '@/types/meshtastic';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import MeshtasticPopup from '@/components/MeshtasticPopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/meshtastic.json';
+const DATA_URL = publicUrl('data/meshtastic.json');
 const overlays = useOverlaysStore();
 
 const selected = ref<MeshtasticNodeFeature | null>(null);

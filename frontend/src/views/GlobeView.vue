@@ -279,6 +279,7 @@
       <TasksPanel :open="tasksUi.panelOpen" @close="tasksUi.closePanel()" />
       <GeoAnalysisPanel :open="geo.panelOpen" @close="geo.closePanel()" />
       <AlertToastStack />
+      <WatchToastStack />
 
       <InvestigationDrawer />
       <SelectionSetPanel />
@@ -336,6 +337,7 @@ import AreasPanel from '@/components/AreasPanel.vue';
 import AiChatPanel from '@/components/AiChatPanel.vue';
 import TasksPanel from '@/components/TasksPanel.vue';
 import AlertToastStack from '@/components/AlertToastStack.vue';
+import WatchToastStack from '@/components/WatchToastStack.vue';
 import InvestigationDrawer from '@/components/InvestigationDrawer.vue';
 import SelectionSetPanel from '@/components/SelectionSetPanel.vue';
 import BoxSelectLayer from '@/components/BoxSelectLayer.vue';
@@ -392,6 +394,7 @@ import NuclearFacilitiesLayer from '@/components/NuclearFacilitiesLayer.vue';
 import BorderWaitTimesLayer from '@/components/BorderWaitTimesLayer.vue';
 import DayNightLayer from '@/components/DayNightLayer.vue';
 import { countryBbox, type CountryHit } from '@/utils/countryPick';
+import { publicUrl } from '@/utils/publicUrl';
 import {
   sceneModePath,
   type SceneModeKey,
@@ -743,7 +746,7 @@ function onViewerReady(v: any) {
 
 async function loadKoreaTemplate() {
   if (intelTemplate.value) return intelTemplate.value;
-  const res = await fetch('/data/country-intel-kr.json');
+  const res = await fetch(publicUrl('data/country-intel-kr.json'));
   if (!res.ok) throw new Error('Failed to load country intel template');
   intelTemplate.value = (await res.json()) as CountryIntelProfile;
   return intelTemplate.value;

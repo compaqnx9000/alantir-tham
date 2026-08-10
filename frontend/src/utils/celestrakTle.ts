@@ -1,3 +1,5 @@
+import { publicUrl } from '@/utils/publicUrl';
+
 /** CelesTrak TLE fetch with rate-limit handling and local cache. */
 
 export const CELESTRAK_ACTIVE_URL =
@@ -10,7 +12,7 @@ export const CELESTRAK_ISS_URL =
 const CACHE_NAME = 'celestrak-tle-v1';
 const CACHE_KEY = '/celestrak-cache/active.tle';
 const ISS_CACHE_KEY = '/celestrak-cache/iss.tle';
-const FALLBACK_URL = '/data/celestrak-fallback.tle';
+const FALLBACK_URL = publicUrl('data/celestrak-fallback.tle');
 
 const RATE_LIMIT_RE =
   /GP data has not updated since your last successful/i;

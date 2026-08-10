@@ -19,12 +19,13 @@ import {
 } from '@/stores/overlays';
 import type { ChokepointFeature } from '@/types/chokepoint';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import ChokepointPopup from '@/components/ChokepointPopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/chokepoints.json';
+const DATA_URL = publicUrl('data/chokepoints.json');
 const overlays = useOverlaysStore();
 
 const selected = ref<ChokepointFeature | null>(null);

@@ -1,10 +1,12 @@
+import { publicUrl } from '@/utils/publicUrl';
+
 /** FIRMS fire points: live Gridline API with bundled sample fallback. */
 
 export const FIRMS_LIVE_URL =
   '/gridline/api/firms?source=VIIRS_SNPP_NRT&days=1';
 
 /** Snapshot saved under public/data for when the API is down. */
-export const FIRMS_FALLBACK_URL = '/data/firms-viirs-snpp-nrt-1d.json';
+export const FIRMS_FALLBACK_URL = publicUrl('data/firms-viirs-snpp-nrt-1d.json');
 
 export function normalizeFirmsList(raw: unknown): any[] {
   if (Array.isArray(raw)) return raw;

@@ -9,6 +9,10 @@ export function getAlertsForObject(objectId: string, status?: string) {
   return client.get<Alert[]>('/alerts', { params: { objectId, status } });
 }
 
+export function getAlert(id: string) {
+  return client.get<Alert>(`/alerts/${id}`);
+}
+
 export function ackAlert(id: string) {
   return client.post<Alert>(`/alerts/${id}/ack`);
 }

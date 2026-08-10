@@ -68,6 +68,15 @@ const actionOptions = [
   'alert_rule.delete',
   'object.merge',
   'object.same_as',
+  'coa.generate',
+  'coa.select',
+  'coa.assign',
+  'coa.result',
+  'watchlist.add',
+  'watchlist.remove',
+  'watchlist.mute',
+  'watchlist.unmute',
+  'watchlist.notify_channels',
 ];
 
 function shortId(id: string | null) {

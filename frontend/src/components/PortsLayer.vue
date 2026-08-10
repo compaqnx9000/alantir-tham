@@ -21,13 +21,14 @@ import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { ensurePortObject } from '@/api/objects';
 import type { PortFeature } from '@/types/port';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import { getPortSymbolCanvas, portSymbolDims } from '@/utils/portSymbol';
 import PortPopup from '@/components/PortPopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/ports.json';
+const DATA_URL = publicUrl('data/ports.json');
 const BUILD_CHUNK = 800;
 
 const overlays = useOverlaysStore();

@@ -14,12 +14,13 @@ import { useOverlaysStore } from '@/stores/overlays';
 import type { PipelineFeature } from '@/types/pipeline';
 import { PIPELINE_COLORS } from '@/types/pipeline';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import PipelinePopup from '@/components/PipelinePopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/pipelines.json';
+const DATA_URL = publicUrl('data/pipelines.json');
 const overlays = useOverlaysStore();
 
 const selected = ref<PipelineFeature | null>(null);

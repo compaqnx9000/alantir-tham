@@ -26,7 +26,7 @@
       <div v-if="store.loading && !store.areas.length" class="hint">{{ t('areasPanel.loading') }}</div>
       <div v-else-if="!store.areas.length" class="hint">{{ t('areasPanel.empty') }}</div>
       <ul v-else class="list">
-        <li v-for="area in store.areas" :key="area.id">
+        <li v-for="area in store.areas" :key="area.id" class="area-item">
           <button
             type="button"
             class="row"
@@ -44,6 +44,23 @@
             </div>
             <div v-else class="hint-inline">{{ t('areasPanel.noGeo') }}</div>
           </button>
+          <button
+            type="button"
+            class="watch-btn"
+            :class="{ on: watchlist.isWatching('area', area.id) }"
+            :title="
+              watchlist.isWatching('area', area.id)
+                ? t('watchlist.unwatch')
+                : t('watchlist.watchArea')
+            "
+            @click.stop="toggleAreaWatch(area)"
+          >
+            {{
+              watchlist.isWatching('area', area.id)
+                ? t('watchlist.watching')
+                : t('watchlist.watch')
+            }}
+          </button>
         </li>
       </ul>
     </div>
@@ -57,6 +74,7 @@ import { watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAreasStore } from '@/stores/areas';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
+import { useWatchlistStore } from '@/stores/watchlist';
 import { useI18n } from '@/composables/useI18n';
 import { areaCentroid } from '@/utils/areaCentroid';
 import { ensureAreaObject } from '@/api/objects';
@@ -69,9 +87,18 @@ const { t } = useI18n();
 const router = useRouter();
 const store = useAreasStore();
 const selectedObject = useSelectedObjectStore();
+const watchlist = useWatchlistStore();
 
 function centroid(area: Area) {
   return areaCentroid(area);
+}
+
+async function toggleAreaWatch(area: Area) {
+  try {
+    await watchlist.toggleArea(area.id, area.name);
+  } catch {
+    /* ignore */
+  }
 }
 
 async function onPick(area: Area) {
@@ -110,7 +137,10 @@ async function refresh() {
 watch(
   () => props.open,
   (on) => {
-    if (on) void refresh();
+    if (on) {
+      void refresh();
+      void watchlist.refresh();
+    }
   },
   { immediate: true }
 );
@@ -208,6 +238,34 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+}
+
+.area-item {
+  display: flex;
+  gap: 0.25rem;
+  align-items: stretch;
+}
+
+.area-item .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.watch-btn {
+  flex-shrink: 0;
+  width: 52px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.25);
+  color: #9aa3b2;
+  font-size: 10px;
+  cursor: pointer;
+  padding: 0.2rem;
+}
+
+.watch-btn:hover,
+.watch-btn.on {
+  border-color: rgba(94, 200, 200, 0.5);
+  color: #5ec8c8;
 }
 
 .row {

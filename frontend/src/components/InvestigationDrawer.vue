@@ -104,6 +104,157 @@
       </button>
     </div>
 
+    <div v-if="investigation.active?.id" class="inv-coa">
+      <div class="coa-head">
+        <span class="gotham-label">{{ t('coa.title') }}</span>
+        <div class="coa-head-actions">
+          <button
+            type="button"
+            class="ghost tiny"
+            :disabled="coaBusy || !investigation.active?.id"
+            @click="generateCoas(false)"
+          >
+            {{ t('coa.generateTpl') }}
+          </button>
+          <button
+            type="button"
+            class="notes-save coa-gen"
+            :disabled="coaBusy || !investigation.active?.id"
+            @click="generateCoas(true)"
+          >
+            {{ coaBusy ? '…' : t('coa.generateAi') }}
+          </button>
+        </div>
+      </div>
+      <p class="coa-hint">{{ t('coa.hint') }}</p>
+      <p class="coa-legend gotham-mono">{{ t('coa.scoreLegend') }}</p>
+      <p v-if="coaErr" class="share-msg err">{{ coaErr }}</p>
+      <p v-else-if="!coaPlans.length" class="coa-empty">{{ t('coa.empty') }}</p>
+      <div v-if="coaPlans.length >= 2" class="coa-compare">
+        <div class="gotham-label">{{ t('coa.compare') }}</div>
+        <table class="coa-table">
+          <thead>
+            <tr>
+              <th>{{ t('coa.metric') }}</th>
+              <th v-for="p in coaPlans.slice(0, 4)" :key="'h-' + p.id">{{ p.title }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>R {{ t('coa.score.risk') }}</td>
+              <td v-for="p in coaPlans.slice(0, 4)" :key="'r-' + p.id">{{ p.score.risk }}</td>
+            </tr>
+            <tr>
+              <td>C {{ t('coa.score.cost') }}</td>
+              <td v-for="p in coaPlans.slice(0, 4)" :key="'c-' + p.id">{{ p.score.cost }}</td>
+            </tr>
+            <tr>
+              <td>T {{ t('coa.score.time') }}</td>
+              <td v-for="p in coaPlans.slice(0, 4)" :key="'t-' + p.id">{{ p.score.time }}</td>
+            </tr>
+            <tr>
+              <td>F {{ t('coa.score.feasibility') }}</td>
+              <td v-for="p in coaPlans.slice(0, 4)" :key="'f-' + p.id">{{ p.score.feasibility }}</td>
+            </tr>
+            <tr>
+              <td>{{ t('coa.source') }}</td>
+              <td v-for="p in coaPlans.slice(0, 4)" :key="'s-' + p.id" class="gotham-mono">{{ p.source }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul v-if="coaPlans.length" class="coa-list">
+        <li
+          v-for="plan in coaPlans"
+          :key="plan.id"
+          class="coa-card"
+          :class="[`st-${plan.status}`, { expanded: coaExpandedId === plan.id }]"
+        >
+          <button type="button" class="coa-card-top" @click="toggleCoaExpand(plan.id)">
+            <span class="coa-title">{{ plan.title }}</span>
+            <span class="coa-status gotham-mono">{{ t(`coa.status.${plan.status}`) }}</span>
+          </button>
+          <div class="coa-scores">
+            <span class="coa-score" :title="t('coa.score.risk')">
+              <em>R</em>{{ plan.score.risk }}
+            </span>
+            <span class="coa-score" :title="t('coa.score.cost')">
+              <em>C</em>{{ plan.score.cost }}
+            </span>
+            <span class="coa-score" :title="t('coa.score.time')">
+              <em>T</em>{{ plan.score.time }}
+            </span>
+            <span class="coa-score" :title="t('coa.score.feasibility')">
+              <em>F</em>{{ plan.score.feasibility }}
+            </span>
+          </div>
+          <p v-if="plan.score.rationale" class="coa-rationale">{{ plan.score.rationale }}</p>
+          <p class="coa-summary">{{ plan.summary }}</p>
+          <ol v-if="coaExpandedId === plan.id && plan.steps.length" class="coa-steps">
+            <li v-for="s in plan.steps" :key="s.id">{{ s.label }}</li>
+          </ol>
+          <div class="coa-actions" data-no-drag>
+            <button
+              type="button"
+              class="ghost tiny"
+              :disabled="coaBusy || plan.status === 'selected' || plan.status === 'executed'"
+              @click="selectCoa(plan.id)"
+            >
+              {{ t('coa.select') }}
+            </button>
+            <button
+              type="button"
+              class="ghost tiny"
+              :disabled="coaBusy || plan.status === 'rejected'"
+              @click="assignCoa(plan.id)"
+            >
+              {{ t('coa.assign') }}
+            </button>
+            <button
+              type="button"
+              class="ghost tiny"
+              :disabled="!coaDrillObjectId(plan)"
+              :title="t('coa.openGraphHint')"
+              @click="openCoaGraph(plan)"
+            >
+              {{ t('coa.openGraph') }}
+            </button>
+            <button
+              type="button"
+              class="ghost tiny"
+              :disabled="!coaDrillObjectId(plan)"
+              :title="t('coa.openLinksHint')"
+              @click="openCoaLinks(plan)"
+            >
+              {{ t('coa.openLinks') }}
+            </button>
+          </div>
+          <div
+            v-if="plan.status === 'selected' || plan.status === 'executed' || plan.resultNotes"
+            class="coa-result"
+          >
+            <textarea
+              v-model="coaResultDrafts[plan.id]"
+              rows="2"
+              :placeholder="t('coa.resultPlaceholder')"
+              :disabled="coaBusy"
+            />
+            <button
+              type="button"
+              class="notes-save"
+              :disabled="coaBusy || !(coaResultDrafts[plan.id] || '').trim()"
+              @click="saveCoaResult(plan.id)"
+            >
+              {{ t('coa.writeResult') }}
+            </button>
+            <p v-if="plan.resultNotes" class="coa-result-prev gotham-mono">
+              {{ plan.resultNotes }}
+            </p>
+          </div>
+        </li>
+      </ul>
+    </div>
+
     <div v-if="investigation.active?.id" class="inv-share">
       <div class="share-head">
         <span class="gotham-label">{{ t('investigation.share') }}</span>
@@ -319,7 +470,10 @@ import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useTasksUiStore } from '@/stores/tasksUi';
 import { useViewPresetsStore } from '@/stores/viewPresets';
 import { useRightDockStore } from '@/stores/rightDock';
+import { useLinkAnalysisStore } from '@/stores/linkAnalysis';
 import { useI18n } from '@/composables/useI18n';
+import { useRouter } from 'vue-router';
+import { getAlert } from '@/api/alerts';
 import {
   updateInvestigation,
   pinObjectToInvestigation,
@@ -333,6 +487,14 @@ import {
   type InvestigationActivity,
 } from '@/api/investigations';
 import { listTaskAssignees, listTasks, type Task } from '@/api/tasks';
+import {
+  assignCoaPlan,
+  generateCoaPlans,
+  listCoaPlans,
+  selectCoaPlan,
+  writeCoaResult,
+  type CoaPlan,
+} from '@/api/coa';
 import { useAuthStore } from '@/stores/auth';
 import { formatSlaBadgeLabel, taskSlaState } from '@/utils/sla';
 import { isEmptyMapState, type CopViewState } from '@/utils/copView';
@@ -345,7 +507,9 @@ const selected = useSelectedObjectStore();
 const tasksUi = useTasksUiStore();
 const viewPresets = useViewPresetsStore();
 const rightDock = useRightDockStore();
+const linkAnalysis = useLinkAnalysisStore();
 const auth = useAuthStore();
+const router = useRouter();
 
 const PANEL_ID = 'investigation' as const;
 const PANEL_WIDTH_PX = 500;
@@ -722,6 +886,11 @@ const notesBusy = ref(false);
 const notesSavedFlash = ref(false);
 const notesError = ref('');
 const linkedTasks = ref<Task[]>([]);
+const coaPlans = ref<CoaPlan[]>([]);
+const coaBusy = ref(false);
+const coaErr = ref('');
+const coaExpandedId = ref('');
+const coaResultDrafts = ref<Record<string, string>>({});
 const mapBusy = ref(false);
 const mapMsg = ref('');
 const mapErr = ref(false);
@@ -789,6 +958,137 @@ async function loadLinkedTasks() {
   } catch {
     linkedTasks.value = [];
   }
+}
+
+async function loadCoaPlans() {
+  const id = investigation.active?.id;
+  if (!id) {
+    coaPlans.value = [];
+    return;
+  }
+  try {
+    const res = await listCoaPlans(id);
+    coaPlans.value = res.data?.data || [];
+    const drafts = { ...coaResultDrafts.value };
+    for (const p of coaPlans.value) {
+      if (drafts[p.id] == null) drafts[p.id] = '';
+    }
+    coaResultDrafts.value = drafts;
+  } catch {
+    coaPlans.value = [];
+  }
+}
+
+function toggleCoaExpand(planId: string) {
+  coaExpandedId.value = coaExpandedId.value === planId ? '' : planId;
+}
+
+async function generateCoas(useAi = true) {
+  const id = investigation.active?.id;
+  if (!id || coaBusy.value) return;
+  coaBusy.value = true;
+  coaErr.value = '';
+  try {
+    const res = await generateCoaPlans(id, { count: 3, useAi });
+    const created = res.data?.data || [];
+    await loadCoaPlans();
+    if (created[0]) coaExpandedId.value = created[0].id;
+    await loadActivity();
+  } catch (e: any) {
+    coaErr.value = e?.response?.data?.message || e?.message || t('coa.fail');
+  } finally {
+    coaBusy.value = false;
+  }
+}
+
+async function selectCoa(planId: string) {
+  const id = investigation.active?.id;
+  if (!id || coaBusy.value) return;
+  coaBusy.value = true;
+  coaErr.value = '';
+  try {
+    await selectCoaPlan(id, planId);
+    await loadCoaPlans();
+    await loadActivity();
+  } catch (e: any) {
+    coaErr.value = e?.response?.data?.message || e?.message || t('coa.fail');
+  } finally {
+    coaBusy.value = false;
+  }
+}
+
+async function assignCoa(planId: string) {
+  const id = investigation.active?.id;
+  if (!id || coaBusy.value) return;
+  coaBusy.value = true;
+  coaErr.value = '';
+  try {
+    await assignCoaPlan(id, planId);
+    await loadCoaPlans();
+    await loadLinkedTasks();
+    await loadActivity();
+    tasksUi.openPanel();
+    void tasksUi.refresh();
+  } catch (e: any) {
+    coaErr.value = e?.response?.data?.message || e?.message || t('coa.fail');
+  } finally {
+    coaBusy.value = false;
+  }
+}
+
+async function saveCoaResult(planId: string) {
+  const id = investigation.active?.id;
+  const notes = (coaResultDrafts.value[planId] || '').trim();
+  if (!id || !notes || coaBusy.value) return;
+  coaBusy.value = true;
+  coaErr.value = '';
+  try {
+    await writeCoaResult(id, planId, { resultNotes: notes, markExecuted: true });
+    coaResultDrafts.value = { ...coaResultDrafts.value, [planId]: '' };
+    await loadCoaPlans();
+    await loadActivity();
+  } catch (e: any) {
+    coaErr.value = e?.response?.data?.message || e?.message || t('coa.fail');
+  } finally {
+    coaBusy.value = false;
+  }
+}
+
+function coaDrillObjectId(plan: CoaPlan): string | null {
+  if (plan.alertId) return plan.alertId;
+  return investigation.objects[0]?.objectId || null;
+}
+
+async function resolveCoaObjectId(plan: CoaPlan): Promise<{ id: string; label: string } | null> {
+  if (plan.alertId) {
+    try {
+      const res = await getAlert(plan.alertId);
+      const a = res.data;
+      if (a?.area_object_id) {
+        return { id: a.area_object_id, label: a.rule_name || plan.title };
+      }
+    } catch {
+      /* fall through to pins */
+    }
+  }
+  const pin = investigation.objects[0];
+  if (pin?.objectId) {
+    return { id: pin.objectId, label: pin.objectName || plan.title };
+  }
+  return null;
+}
+
+async function openCoaGraph(plan: CoaPlan) {
+  const target = await resolveCoaObjectId(plan);
+  if (!target) return;
+  void router.push({ path: '/graph', query: { object: target.id } });
+}
+
+async function openCoaLinks(plan: CoaPlan) {
+  const target = await resolveCoaObjectId(plan);
+  if (!target) return;
+  linkAnalysis.openPanel({ centerId: target.id, centerLabel: target.label });
+  void router.push({ path: '/globe' });
 }
 
 async function loadMembers() {
@@ -959,7 +1259,10 @@ watch(
     shareUserId.value = '';
     activityDraft.value = '';
     activityErr.value = '';
+    coaErr.value = '';
+    coaExpandedId.value = '';
     void loadLinkedTasks();
+    void loadCoaPlans();
     void loadActivity();
     await loadMembers();
     if (canManageShare.value) await loadShareCandidates();
@@ -1516,6 +1819,201 @@ onMounted(async () => {
   color: #e07a5f;
 }
 
+.inv-coa {
+  padding: 0.45rem 0.75rem 0.55rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.coa-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.coa-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.coa-compare {
+  margin: 0.35rem 0 0.5rem;
+  overflow-x: auto;
+}
+
+.coa-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+  color: #c5cad3;
+}
+
+.coa-table th,
+.coa-table td {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.25rem 0.35rem;
+  text-align: center;
+}
+
+.coa-table th:first-child,
+.coa-table td:first-child {
+  text-align: left;
+  color: #67e8f9;
+  white-space: nowrap;
+}
+
+.coa-rationale {
+  margin: 0.25rem 0 0;
+  font-size: 10px;
+  color: #67e8f9;
+  opacity: 0.9;
+}
+
+.coa-hint,
+.coa-empty {
+  margin: 0.25rem 0 0.35rem;
+  font-size: 10px;
+  color: #7a8494;
+}
+
+.coa-legend {
+  margin: 0 0 0.4rem;
+  font-size: 10px;
+  color: #67e8f9;
+  letter-spacing: 0.02em;
+  opacity: 0.95;
+}
+
+.coa-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.coa-card {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.25);
+  padding: 0.4rem 0.45rem;
+  border-radius: 4px;
+}
+
+.coa-card.st-selected {
+  border-color: rgba(0, 255, 157, 0.45);
+}
+
+.coa-card.st-executed {
+  border-color: rgba(120, 180, 255, 0.45);
+}
+
+.coa-card.st-rejected {
+  opacity: 0.55;
+}
+
+.coa-card-top {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.35rem;
+  background: transparent;
+  border: 0;
+  color: #e8e2d2;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+
+.coa-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coa-status {
+  font-size: 9px;
+  color: #9aa3b2;
+  text-transform: uppercase;
+}
+
+.coa-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.coa-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  padding: 0.12rem 0.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.28);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #e8e2d2;
+}
+
+.coa-score em {
+  font-style: normal;
+  color: #67e8f9;
+  font-weight: 700;
+}
+
+.coa-summary {
+  margin: 0.3rem 0 0;
+  font-size: 11px;
+  color: #c5cad3;
+  line-height: 1.35;
+}
+
+.coa-steps {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 10px;
+  color: #a8b0bd;
+}
+
+.coa-actions {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+
+.coa-result {
+  margin-top: 0.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.coa-result textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 40px;
+  background: #0a0c10;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e8e2d2;
+  font-size: 11px;
+  padding: 0.3rem 0.4rem;
+  border-radius: 4px;
+}
+
+.coa-result-prev {
+  margin: 0;
+  font-size: 10px;
+  color: #7a8494;
+  white-space: pre-wrap;
+}
+
 .inv-tasks {
   padding: 0.45rem 0.7rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
@@ -1775,6 +2273,12 @@ onMounted(async () => {
   text-transform: uppercase;
   padding: 0.3rem 0.4rem;
   cursor: pointer;
+}
+.ghost.tiny {
+  flex: 0 0 auto;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  padding: 0.15rem 0.35rem;
 }
 
 .ghost:hover:not(:disabled) {

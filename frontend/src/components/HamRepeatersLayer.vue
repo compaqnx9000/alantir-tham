@@ -14,12 +14,13 @@ import { useOverlaysStore } from '@/stores/overlays';
 import type { HamRepeaterFeature } from '@/types/hamRepeater';
 import { hamBandColor, hamBandKey } from '@/types/hamRepeater';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import HamRepeaterPopup from '@/components/HamRepeaterPopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/ham-repeaters.json';
+const DATA_URL = publicUrl('data/ham-repeaters.json');
 const overlays = useOverlaysStore();
 
 const selected = ref<HamRepeaterFeature | null>(null);

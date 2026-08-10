@@ -13,12 +13,13 @@ import * as Cesium from 'cesium';
 import { useOverlaysStore } from '@/stores/overlays';
 import type { InternetOutageFeature } from '@/types/internetOutage';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import InternetOutagePopup from '@/components/InternetOutagePopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/internet-outages.json';
+const DATA_URL = publicUrl('data/internet-outages.json');
 const overlays = useOverlaysStore();
 
 const selected = ref<InternetOutageFeature | null>(null);

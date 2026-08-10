@@ -7,9 +7,12 @@ import {
 } from '../acl/acl';
 import { auditReq } from '../audit/audit.service';
 import { listActivity, writeActivity } from '../activity/activity.service';
+import coaRouter from '../coa/coa.controller';
 
 const router = Router();
 router.use(requireAuth);
+
+router.use('/:id/coa', coaRouter);
 
 function statusOf(err: any) {
   return err?.status === 403 ? 403 : err?.status === 404 ? 404 : 400;

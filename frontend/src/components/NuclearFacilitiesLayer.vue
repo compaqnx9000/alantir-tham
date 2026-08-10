@@ -13,12 +13,13 @@ import * as Cesium from 'cesium';
 import { useOverlaysStore } from '@/stores/overlays';
 import type { NuclearFacility } from '@/types/nuclearFacility';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 import NuclearFacilityPopup from '@/components/NuclearFacilityPopup.vue';
 
 const props = defineProps<{ viewer: any }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/nuclear-facilities.json';
+const DATA_URL = publicUrl('data/nuclear-facilities.json');
 const overlays = useOverlaysStore();
 
 const selected = ref<NuclearFacility | null>(null);

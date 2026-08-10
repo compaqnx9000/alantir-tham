@@ -135,7 +135,21 @@
                 <template v-if="sopName(rule.sop_template_id)"> · {{ sopName(rule.sop_template_id) }}</template>
               </span>
             </div>
-            <button type="button" @click="rulesStore.remove(rule.id)">删除</button>
+            <div class="rule-actions">
+              <button
+                type="button"
+                class="ghost"
+                :class="{ on: watchlist.isWatching('alert_rule', rule.id) }"
+                @click="toggleRuleWatch(rule)"
+              >
+                {{
+                  watchlist.isWatching('alert_rule', rule.id)
+                    ? t('watchlist.watching')
+                    : t('watchlist.watch')
+                }}
+              </button>
+              <button type="button" @click="rulesStore.remove(rule.id)">删除</button>
+            </div>
           </div>
         </div>
       </section>
@@ -222,12 +236,16 @@ import {
   type TaskStatus,
 } from '@/api/tasks';
 import WorkspacePage from '@/components/WorkspacePage.vue';
+import { useWatchlistStore } from '@/stores/watchlist';
+import { useI18n } from '@/composables/useI18n';
 
+const { t } = useI18n();
 const router = useRouter();
 const rulesStore = useAlertRulesStore();
 const areasStore = useAreasStore();
 const alertsStore = useAlertsStore();
 const selectedObject = useSelectedObjectStore();
+const watchlist = useWatchlistStore();
 const triggering = ref(false);
 const triggerMsg = ref('');
 const tasks = ref<Task[]>([]);
@@ -301,9 +319,18 @@ async function onTaskStatus(id: string, status: TaskStatus) {
   }
 }
 
+async function toggleRuleWatch(rule: { id: string; name: string }) {
+  try {
+    await watchlist.toggleRule(rule.id, rule.name);
+  } catch (err) {
+    console.warn(err);
+  }
+}
+
 onMounted(async () => {
   rulesStore.fetch();
   areasStore.fetchAreas();
+  void watchlist.refresh();
   loadTasks();
   try {
     const res = await listSopTemplates();
@@ -476,6 +503,18 @@ function taskStatusText(status: string) {
   border: 1px solid var(--gotham-border);
   margin-bottom: 0.4rem;
   background: rgba(255, 255, 255, 0.02);
+}
+
+.rule-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: stretch;
+}
+
+.rule-actions .ghost.on {
+  border-color: rgba(94, 200, 200, 0.55);
+  color: #5ec8c8;
 }
 
 .meta {

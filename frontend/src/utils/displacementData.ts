@@ -1,4 +1,5 @@
 import type { DisplacementFeature } from '@/types/displacement';
+import { publicUrl } from '@/utils/publicUrl';
 
 /** Gridline mirror of displacement feed (same pattern as conflict / FIRMS). */
 export const DISPLACEMENT_LIVE_URL = '/gridline/api/displacement';
@@ -9,7 +10,7 @@ export const DISPLACEMENT_LIVE_URL = '/gridline/api/displacement';
  */
 export const DISPLACEMENT_IDMC_URL = '/idmc/data/idus_view_flat';
 
-export const DISPLACEMENT_FALLBACK_URL = '/data/displacement-events.json';
+export const DISPLACEMENT_FALLBACK_URL = publicUrl('data/displacement-events.json');
 
 function numOrNull(v: unknown): number | null {
   const n = Number(v);

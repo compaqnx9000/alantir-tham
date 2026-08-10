@@ -1,10 +1,12 @@
+import { publicUrl } from '@/utils/publicUrl';
+
 /** RainViewer Weather Maps API helpers + local JSON fallback. */
 
 export const WEATHER_MAPS_URL =
   'https://api.rainviewer.com/public/weather-maps.json';
 
 /** Snapshot under public/data — use when the live API is down. */
-export const WEATHER_MAPS_FALLBACK_URL = '/data/rainviewer-weather-maps.json';
+export const WEATHER_MAPS_FALLBACK_URL = publicUrl('data/rainviewer-weather-maps.json');
 
 export interface RadarFrame {
   time: number;

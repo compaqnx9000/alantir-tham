@@ -1,8 +1,9 @@
 import { cellToBoundary, cellToLatLng } from 'h3-js';
+import { publicUrl } from '@/utils/publicUrl';
 import type { GpsInterferenceFeature, GpsInterferenceLevel } from '@/types/gpsInterference';
 
 export const GPSJAM_MANIFEST_URL = '/gpsjam/data/manifest.csv';
-export const GPSJAM_FALLBACK_URL = '/data/gps-interference-sample.json';
+export const GPSJAM_FALLBACK_URL = publicUrl('data/gps-interference-sample.json');
 
 const MIN_AIRCRAFT = 3;
 

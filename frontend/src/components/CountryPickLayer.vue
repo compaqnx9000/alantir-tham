@@ -7,6 +7,7 @@ import { onMounted, onUnmounted, watch } from 'vue';
 import * as Cesium from 'cesium';
 import { findCountryAt, type CountryFeature, type CountryHit } from '@/utils/countryPick';
 import { isViewerAlive } from '@/utils/cesium';
+import { publicUrl } from '@/utils/publicUrl';
 
 const props = withDefaults(
   defineProps<{
@@ -21,7 +22,7 @@ const emit = defineEmits<{
 }>();
 
 const C = Cesium as any;
-const DATA_URL = '/data/countries-simplified.geojson';
+const DATA_URL = publicUrl('data/countries-simplified.geojson');
 const HIGHLIGHT_STROKE = '#7CFF6B';
 
 let features: CountryFeature[] = [];

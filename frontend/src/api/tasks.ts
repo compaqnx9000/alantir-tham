@@ -23,6 +23,7 @@ export interface Task {
   alertId: string | null;
   objectId: string | null;
   investigationId: string | null;
+  coaPlanId?: string | null;
   title: string;
   status: TaskStatus;
   assignee: string | null;

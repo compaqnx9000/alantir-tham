@@ -316,7 +316,7 @@
       </div>
 
       <div v-if="showTimeline" class="section">
-        <ObjectTimeline />
+        <ObjectTimeline :alerts="relatedAlerts" />
       </div>
 
       <div class="section" data-prov-section>
@@ -1026,7 +1026,7 @@ const aliases = computed(() => detail.value?.object.aliases || []);
 /** Position replay only makes sense for moving entities. */
 const showTimeline = computed(() => {
   const type = detail.value?.object?.type;
-  return type === 'vessel' || type === 'platform';
+  return type === 'vessel' || type === 'platform' || type === 'aircraft' || type === 'satellite';
 });
 
 const propRows = computed(() => {

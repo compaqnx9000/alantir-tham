@@ -1,8 +1,9 @@
 import type { BorderWaitFeature } from '@/types/borderWait';
+import { publicUrl } from '@/utils/publicUrl';
 import { parseDelayMinutes, parseLanesOpen } from '@/types/borderWait';
 
 export const BWT_API_URL = '/bwt/api/waittimes';
-export const BORDER_COORDS_URL = '/data/border-ports-coords.json';
+export const BORDER_COORDS_URL = publicUrl('data/border-ports-coords.json');
 
 interface PortCoord {
   portNumber: string;

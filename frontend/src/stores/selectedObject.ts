@@ -20,17 +20,47 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
   const trackObjectId = ref<string | null>(null);
   const trackPoints = ref<TrackPoint[]>([]);
   const trackIndex = ref(0);
+  /** Fractional index for interpolated playback (0 .. n-1). */
+  const trackIndexFloat = ref(0);
+  const trackInterp = ref(true);
   const trackPlaying = ref(false);
   const trackLoading = ref(false);
   const trackError = ref('');
+  /** Extra tracks for multi-object playback (investigation pins). */
+  const peerTracks = ref<
+    Array<{ objectId: string; name: string; points: TrackPoint[]; color: string }>
+  >([]);
   let playTimer: number | undefined;
   let trackSeq = 0;
 
   const trackCursor = computed(() => {
     const pts = trackPoints.value;
     if (!pts.length) return null;
-    const i = Math.min(Math.max(trackIndex.value, 0), pts.length - 1);
-    return pts[i];
+    if (!trackInterp.value) {
+      const i = Math.min(Math.max(trackIndex.value, 0), pts.length - 1);
+      return pts[i];
+    }
+    const f = Math.min(Math.max(trackIndexFloat.value, 0), pts.length - 1);
+    const i0 = Math.floor(f);
+    const i1 = Math.min(i0 + 1, pts.length - 1);
+    const t = f - i0;
+    const a = pts[i0];
+    const b = pts[i1];
+    if (i0 === i1 || t < 1e-6) return a;
+    const t0 = new Date(a.observedAt).getTime();
+    const t1 = new Date(b.observedAt).getTime();
+    const ms = Number.isFinite(t0) && Number.isFinite(t1) ? t0 + (t1 - t0) * t : t0;
+    return {
+      ...a,
+      id: `interp:${a.id}:${b.id}`,
+      lat: a.lat + (b.lat - a.lat) * t,
+      lng: a.lng + (b.lng - a.lng) * t,
+      observedAt: Number.isFinite(ms) ? new Date(ms).toISOString() : a.observedAt,
+      sog:
+        a.sog != null && b.sog != null
+          ? a.sog + (b.sog - a.sog) * t
+          : a.sog ?? b.sog ?? null,
+    } as TrackPoint;
   });
 
   const canGoBack = computed(() => historyStack.value.length > 0);
@@ -49,8 +79,10 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
     trackObjectId.value = null;
     trackPoints.value = [];
     trackIndex.value = 0;
+    trackIndexFloat.value = 0;
     trackError.value = '';
     trackLoading.value = false;
+    peerTracks.value = [];
   }
 
   function close() {
@@ -198,27 +230,43 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
     trackObjectId.value = id;
     trackPoints.value = pts;
     trackIndex.value = pts.length ? pts.length - 1 : 0;
+    trackIndexFloat.value = trackIndex.value;
     trackError.value = '';
     // Don't leave the UI stuck if the follow-up /track request misbehaves.
     trackLoading.value = false;
   }
 
-  function setTrackIndex(i: number, opts?: { fly?: boolean }) {
+  function setTrackIndex(i: number, opts?: { fly?: boolean; syncClock?: boolean }) {
     const n = trackPoints.value.length;
     if (!n) {
       trackIndex.value = 0;
+      trackIndexFloat.value = 0;
       return;
     }
-    trackIndex.value = Math.min(Math.max(Math.floor(i), 0), n - 1);
-    if (opts?.fly) {
-      const p = trackPoints.value[trackIndex.value];
-      if (p) flyTo.value = { lat: p.lat, lng: p.lng };
+    const clamped = Math.min(Math.max(i, 0), n - 1);
+    trackIndexFloat.value = clamped;
+    trackIndex.value = Math.min(Math.max(Math.floor(clamped), 0), n - 1);
+    const p = trackCursor.value;
+    if (p && opts?.syncClock !== false) {
+      const ms = new Date(p.observedAt).getTime();
+      if (Number.isFinite(ms)) {
+        const clock = useMissionClockStore();
+        const ageH = (Date.now() - ms) / 3600_000;
+        if (ageH > clock.rangeHours) {
+          clock.setRangeHours(Math.min(48, Math.max(1, Math.ceil(ageH) + 1)));
+        }
+        clock.setMissionTimeMs(ms);
+      }
+    }
+    if (opts?.fly && p) {
+      flyTo.value = { lat: p.lat, lng: p.lng };
     }
   }
 
   function stepTrack(delta: number) {
-    setTrackIndex(trackIndex.value + delta, { fly: !trackPlaying.value });
-    if (trackPlaying.value && trackIndex.value >= trackPoints.value.length - 1) {
+    const step = trackInterp.value && trackPlaying.value ? 0.25 : 1;
+    setTrackIndex(trackIndexFloat.value + delta * step, { fly: !trackPlaying.value });
+    if (trackPlaying.value && trackIndexFloat.value >= trackPoints.value.length - 1) {
       stopPlayback();
     }
   }
@@ -229,17 +277,53 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
       return;
     }
     if (trackPoints.value.length < 2) return;
-    if (trackIndex.value >= trackPoints.value.length - 1) {
+    if (trackIndexFloat.value >= trackPoints.value.length - 1) {
+      trackIndexFloat.value = 0;
       trackIndex.value = 0;
     }
     trackPlaying.value = true;
+    const interval = trackInterp.value ? 200 : 700;
+    const step = trackInterp.value ? 0.2 : 1;
     playTimer = window.setInterval(() => {
-      if (trackIndex.value >= trackPoints.value.length - 1) {
+      if (trackIndexFloat.value >= trackPoints.value.length - 1) {
         stopPlayback();
         return;
       }
-      setTrackIndex(trackIndex.value + 1);
-    }, 700);
+      setTrackIndex(trackIndexFloat.value + step);
+    }, interval);
+  }
+
+  async function loadPeerTracks(
+    peers: Array<{ objectId: string; name?: string }>,
+    colors = ['#5ec8c8', '#c45c4a', '#9b7bff', '#d4a017']
+  ) {
+    const clock = useMissionClockStore();
+    const asOf = clock.isScrubbing ? clock.asOfIso : undefined;
+    const rows: typeof peerTracks.value = [];
+    let i = 0;
+    for (const peer of peers.slice(0, 4)) {
+      if (!peer.objectId || peer.objectId === trackObjectId.value) continue;
+      try {
+        const res = await getObjectTrack(peer.objectId, 300, asOf);
+        const pts = res.data?.data?.points || [];
+        if (pts.length >= 2) {
+          rows.push({
+            objectId: peer.objectId,
+            name: peer.name || peer.objectId.slice(0, 8),
+            points: pts,
+            color: colors[i % colors.length],
+          });
+          i += 1;
+        }
+      } catch {
+        /* skip */
+      }
+    }
+    peerTracks.value = rows;
+  }
+
+  function clearPeerTracks() {
+    peerTracks.value = [];
   }
 
   async function loadTrack(id: string) {
@@ -263,6 +347,7 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
       const pts = res.data?.data?.points || [];
       trackPoints.value = pts;
       trackIndex.value = pts.length ? pts.length - 1 : 0;
+      trackIndexFloat.value = trackIndex.value;
     } catch (err: any) {
       if (seq !== trackSeq) return;
       // Keep seeded points if API fails.
@@ -288,10 +373,13 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
     trackObjectId,
     trackPoints,
     trackIndex,
+    trackIndexFloat,
+    trackInterp,
     trackPlaying,
     trackLoading,
     trackError,
     trackCursor,
+    peerTracks,
     close,
     openById,
     navigateTo,
@@ -302,6 +390,8 @@ export const useSelectedObjectStore = defineStore('selectedObject', () => {
     clearTrack,
     seedTrackFromObservations,
     loadTrack,
+    loadPeerTracks,
+    clearPeerTracks,
     setTrackIndex,
     stepTrack,
     togglePlayback,

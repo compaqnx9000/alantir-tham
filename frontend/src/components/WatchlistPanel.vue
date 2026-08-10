@@ -72,8 +72,9 @@
         <button type="button" class="tab" :class="{ on: tab === 'items' }" @click="tab = 'items'">
           {{ t('watchlist.tabItems') }} ({{ watchlist.itemCount }})
         </button>
-        <button type="button" class="tab" :class="{ on: tab === 'hits' }" @click="tab = 'hits'">
-          {{ t('watchlist.tabHits') }} ({{ watchlist.hitCount }})
+        <button type="button" class="tab" :class="{ on: tab === 'hits' }" @click="onHitsTab">
+          {{ t('watchlist.tabHits') }}
+          <span v-if="watchlist.unreadCount" class="badge">{{ watchlist.unreadCount }}</span>
         </button>
         <button type="button" class="ghost" :disabled="busy" @click="refresh">
           {{ t('watchlist.refresh') }}
@@ -90,31 +91,83 @@
             <li v-for="it in watchlist.items" :key="it.id" class="card">
               <div class="row">
                 <span class="kind gotham-mono">{{ typeLabel(it.targetType) }}</span>
+                <button
+                  type="button"
+                  class="ghost tiny"
+                  :title="it.notifyEnabled === false ? t('watchlist.notifyOff') : t('watchlist.notifyOn')"
+                  @click="toggleNotify(it)"
+                >
+                  {{ it.notifyEnabled === false ? t('watchlist.muted') : t('watchlist.live') }}
+                </button>
                 <button type="button" class="ghost danger" @click="remove(it.id)">
                   {{ t('watchlist.remove') }}
                 </button>
               </div>
-              <button
-                type="button"
-                class="name"
-                :disabled="it.targetType !== 'object'"
-                @click="openTarget(it)"
-              >
+              <button type="button" class="name" @click="openTarget(it)">
                 {{ it.targetName || it.targetId.slice(0, 8) }}
               </button>
               <p v-if="it.note" class="note">{{ it.note }}</p>
-              <time class="gotham-mono">{{ fmt(it.createdAt) }}</time>
+              <div class="notify-fields">
+                <input
+                  class="nf"
+                  :value="it.notifyWebhook || ''"
+                  :placeholder="t('watchlist.webhookPh')"
+                  @change="saveWebhook(it.id, ($event.target as HTMLInputElement).value)"
+                />
+                <input
+                  class="nf"
+                  :value="it.notifyEmail || ''"
+                  :placeholder="t('watchlist.emailPh')"
+                  @change="saveEmail(it.id, ($event.target as HTMLInputElement).value)"
+                />
+              </div>
+              <div class="meta-row gotham-mono">
+                <time>{{ fmt(it.createdAt) }}</time>
+                <button
+                  v-if="it.targetType === 'object'"
+                  type="button"
+                  class="ghost tiny"
+                  @click="openGraphFor(it.targetId, it.targetName)"
+                >
+                  {{ t('watchlist.openGraph') }}
+                </button>
+                <button type="button" class="ghost tiny" @click="filterHits(it.id)">
+                  {{ t('watchlist.timeline') }}
+                </button>
+              </div>
+              <p v-if="it.lastHitAt" class="last-hit gotham-mono">
+                {{ t('watchlist.lastHit') }} {{ fmt(it.lastHitAt) }}
+              </p>
             </li>
           </ul>
         </template>
 
         <template v-else>
+          <div class="hits-bar">
+            <span v-if="watchlist.filterItemId" class="filter-chip">
+              {{ t('watchlist.filtered') }}
+              <button type="button" class="ghost tiny" @click="clearFilter">{{ t('watchlist.clearFilter') }}</button>
+            </span>
+            <button
+              type="button"
+              class="ghost tiny"
+              :disabled="!watchlist.unreadCount"
+              @click="markRead"
+            >
+              {{ t('watchlist.markRead') }}
+            </button>
+          </div>
           <div v-if="watchlist.hitsLoading && !watchlist.hits.length" class="hint">
             {{ t('watchlist.loading') }}
           </div>
           <div v-else-if="!watchlist.hits.length" class="hint">{{ t('watchlist.emptyHits') }}</div>
-          <ul v-else class="list">
-            <li v-for="h in watchlist.hits" :key="h.id" class="card hit">
+          <ul v-else class="list timeline">
+            <li
+              v-for="h in watchlist.hits"
+              :key="h.id"
+              class="card hit"
+              :class="{ unread: !h.readAt }"
+            >
               <div class="row">
                 <span class="kind gotham-mono">{{ typeLabel(h.targetType) }}</span>
                 <time class="gotham-mono">{{ fmt(h.createdAt) }}</time>
@@ -122,13 +175,24 @@
               <strong>{{ h.targetName || h.targetId?.slice(0, 8) || '—' }}</strong>
               <p class="desc">{{ h.summary || t('watchlist.hitDefault') }}</p>
               <div class="acts">
+                <button type="button" class="locate" :disabled="!canOpenHit(h)" @click="openHit(h)">
+                  {{ openHitLabel(h) }}
+                </button>
                 <button
+                  v-if="graphObjectId(h)"
                   type="button"
                   class="locate"
-                  :disabled="h.targetType !== 'object' || !h.targetId"
-                  @click="openHit(h)"
+                  @click="openGraphFor(graphObjectId(h)!, h.targetName)"
                 >
-                  {{ t('watchlist.openObject') }}
+                  {{ t('watchlist.openGraph') }}
+                </button>
+                <button
+                  v-if="graphObjectId(h)"
+                  type="button"
+                  class="locate"
+                  @click="openLinksFor(graphObjectId(h)!, h.targetName)"
+                >
+                  {{ t('watchlist.openLinks') }}
                 </button>
               </div>
             </li>
@@ -158,8 +222,15 @@ import { useI18n } from '@/composables/useI18n';
 import { useWebSocket } from '@/composables/useWebSocket';
 import { useWatchlistStore } from '@/stores/watchlist';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
+import { useAreasStore } from '@/stores/areas';
 import { useRightDockStore } from '@/stores/rightDock';
+import { useMissionClockStore } from '@/stores/missionClock';
+import { useLinkAnalysisStore } from '@/stores/linkAnalysis';
+import { useRouter } from 'vue-router';
+import { getAlert } from '@/api/alerts';
 import type { WatchHit, WatchItem, WatchTargetType } from '@/api/watchlists';
+import type { Alert } from '@/types/alert';
+import { locateAlert } from '@/utils/alertActions';
 
 const PANEL_ID = 'watchlist' as const;
 const PANEL_WIDTH_PX = 400;
@@ -176,7 +247,11 @@ const CHROME_H = 36;
 const { t, locale } = useI18n();
 const watchlist = useWatchlistStore();
 const selected = useSelectedObjectStore();
+const areas = useAreasStore();
 const rightDock = useRightDockStore();
+const missionClock = useMissionClockStore();
+const linkAnalysis = useLinkAnalysisStore();
+const router = useRouter();
 const ws = useWebSocket();
 const tab = ref<'items' | 'hits'>('items');
 
@@ -231,20 +306,196 @@ async function remove(id: string) {
   }
 }
 
-function openTarget(it: WatchItem) {
-  if (it.targetType !== 'object') return;
-  selected.openById(it.targetId, {
-    title: it.targetName || undefined,
-    history: 'push',
+async function toggleNotify(it: WatchItem) {
+  try {
+    await watchlist.setNotify(it.id, it.notifyEnabled === false);
+  } catch {
+    /* ignore */
+  }
+}
+
+async function saveWebhook(id: string, value: string) {
+  try {
+    await watchlist.setNotifyChannels(id, { notifyWebhook: value.trim() });
+  } catch {
+    /* ignore */
+  }
+}
+
+async function saveEmail(id: string, value: string) {
+  try {
+    await watchlist.setNotifyChannels(id, { notifyEmail: value.trim() });
+  } catch {
+    /* ignore */
+  }
+}
+
+function onHitsTab() {
+  tab.value = 'hits';
+}
+
+async function filterHits(itemId: string) {
+  tab.value = 'hits';
+  await watchlist.setFilterItem(itemId);
+}
+
+async function clearFilter() {
+  await watchlist.setFilterItem(null);
+}
+
+async function markRead() {
+  try {
+    await watchlist.markAllRead();
+  } catch {
+    /* ignore */
+  }
+}
+
+function openHitLabel(h: WatchHit) {
+  if (h.targetType === 'area') return t('watchlist.openArea');
+  if (h.targetType === 'alert_rule' || h.alertId) return t('watchlist.replayHit');
+  return t('watchlist.openObject');
+}
+
+function canOpenHit(h: WatchHit) {
+  return Boolean(h.targetId || h.alertId || hitLatLng(h));
+}
+
+function hitDetail(h: WatchHit): Record<string, any> {
+  return h.detail && typeof h.detail === 'object' ? h.detail : {};
+}
+
+function hitLatLng(h: WatchHit): { lat: number; lng: number } | null {
+  const d = hitDetail(h);
+  const lat = Number(d.lat ?? d.event_lat);
+  const lng = Number(d.lon ?? d.lng ?? d.event_lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return { lat, lng };
+}
+
+function graphObjectId(h: WatchHit): string | null {
+  if (h.targetType === 'object' && h.targetId) return h.targetId;
+  const d = hitDetail(h);
+  const oid = d.objectId || d.object_id || d.area_object_id;
+  return oid ? String(oid) : null;
+}
+
+function scrubToHit(h: WatchHit) {
+  const ms = Date.parse(h.createdAt);
+  if (!Number.isFinite(ms)) return;
+  const ageH = (Date.now() - ms) / 3600_000;
+  if (ageH > missionClock.rangeHours) {
+    missionClock.setRangeHours(Math.min(48, Math.ceil(ageH) + 1));
+  }
+  missionClock.setMissionTimeMs(ms);
+  missionClock.openPanel();
+}
+
+function alertFromHit(h: WatchHit): Alert | null {
+  const d = hitDetail(h);
+  const ll = hitLatLng(h);
+  if (!h.alertId && !ll) return null;
+  return {
+    id: h.alertId || h.id,
+    rule_id: String(d.ruleId || (h.targetType === 'alert_rule' ? h.targetId || '' : '')),
+    event_id: '',
+    severity: Number(d.severity) || 3,
+    status: 'new',
+    created_at: h.createdAt,
+    acked_by: null,
+    acked_at: null,
+    resolved_at: null,
+    rule_name: String(d.ruleName || h.targetName || 'watch hit'),
+    rule_type: String(d.eventType || ''),
+    event_type: String(d.eventType || 'watch'),
+    description: h.summary || '',
+    area_id: d.areaId ? String(d.areaId) : h.targetType === 'area' ? h.targetId || null : null,
+    rule_area_id: d.areaId ? String(d.areaId) : null,
+    event_lat: ll?.lat ?? null,
+    event_lng: ll?.lng ?? null,
+    area_object_id: d.area_object_id ? String(d.area_object_id) : null,
+  };
+}
+
+function openGraphFor(objectId: string, name?: string | null) {
+  void router.push({
+    path: '/graph',
+    query: { object: objectId, ...(name ? { label: name } : {}) },
   });
 }
 
-function openHit(h: WatchHit) {
-  if (h.targetType !== 'object' || !h.targetId) return;
-  selected.openById(h.targetId, {
-    title: h.targetName || undefined,
-    history: 'push',
+function openLinksFor(objectId: string, name?: string | null) {
+  linkAnalysis.openPanel({
+    centerId: objectId,
+    centerLabel: name || '',
   });
+  void router.push({ path: '/globe' });
+}
+
+function openTarget(it: WatchItem) {
+  if (it.targetType === 'object') {
+    selected.openById(it.targetId, {
+      title: it.targetName || undefined,
+      history: 'push',
+    });
+    return;
+  }
+  if (it.targetType === 'area') {
+    areas.focusArea(it.targetId);
+    return;
+  }
+  if (it.targetType === 'alert_rule') {
+    void router.push({ path: '/alerts' });
+  }
+}
+
+async function openHit(h: WatchHit) {
+  void watchlist.markHitRead(h.id);
+  scrubToHit(h);
+  void router.push({ path: '/globe' });
+
+  const d = hitDetail(h);
+  const areaId =
+    (d.areaId && String(d.areaId)) ||
+    (h.targetType === 'area' && h.targetId ? h.targetId : '') ||
+    '';
+  if (areaId) areas.focusArea(areaId);
+
+  let alert: Alert | null = null;
+  if (h.alertId) {
+    try {
+      const res = await getAlert(h.alertId);
+      alert = res.data || null;
+    } catch {
+      alert = null;
+    }
+  }
+  if (!alert) alert = alertFromHit(h);
+
+  if (alert) {
+    await locateAlert(alert, {
+      areas: areas.areas || [],
+      ensureGlobe: () => {
+        void router.push({ path: '/globe' });
+      },
+    });
+    return;
+  }
+
+  if (h.targetType === 'object' && h.targetId) {
+    selected.openById(h.targetId, {
+      title: h.targetName || undefined,
+      history: 'push',
+    });
+    return;
+  }
+  if (h.targetType === 'area' && h.targetId) {
+    areas.focusArea(h.targetId);
+    return;
+  }
+  if (h.targetType === 'alert_rule') {
+    void router.push({ path: '/alerts' });
+  }
 }
 
 function syncPanelCssSize(reset = false) {
@@ -759,8 +1010,80 @@ onUnmounted(() => {
   border-left: 2px solid #5ec8c8;
   background: rgba(255, 255, 255, 0.02);
 }
+
+.notify-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+}
+
+.notify-fields .nf {
+  width: 100%;
+  box-sizing: border-box;
+  background: #0a0c10;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #c5cad3;
+  font-size: 10px;
+  padding: 0.2rem 0.35rem;
+  border-radius: 3px;
+}
 .card.hit {
   border-left-color: #d4a017;
+}
+.card.hit.unread {
+  border-left-color: #00ff9d;
+  background: rgba(0, 255, 157, 0.04);
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  min-width: 1rem;
+  padding: 0 0.28rem;
+  border-radius: 8px;
+  background: #d4a017;
+  color: #0a0c10;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.hits-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}
+
+.filter-chip {
+  font-size: 10px;
+  color: #9aa3b2;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+  font-size: 10px;
+  color: #6a707a;
+}
+
+.last-hit {
+  margin: 0.2rem 0 0;
+  font-size: 10px;
+  color: #8b93a3;
+}
+
+.ghost.tiny {
+  font-size: 10px;
+  padding: 0.12rem 0.35rem;
 }
 
 .row {
@@ -807,6 +1130,9 @@ time {
 
 .acts {
   margin-top: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
 }
 
 .locate {
