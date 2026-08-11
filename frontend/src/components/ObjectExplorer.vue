@@ -126,6 +126,15 @@
             </button>
             <button
               type="button"
+              class="ghost"
+              :disabled="!selectionSet.count || taskBusy"
+              :title="t('explorer.taskAllHint')"
+              @click="createTasksForSelection"
+            >
+              {{ taskBusy ? t('explorer.tasking') : t('explorer.taskAll') }}
+            </button>
+            <button
+              type="button"
               class="ghost link"
               :disabled="!selectionSet.count || linkBusy"
               :title="t('explorer.linkMenuHint')"
@@ -196,6 +205,15 @@
                 <button type="button" class="mini danger" :disabled="mergeBusy" @click="askMergePair(p)">
                   {{ t('explorer.dupMerge') }}
                 </button>
+                <button
+                  type="button"
+                  class="mini"
+                  :disabled="mergeBusy"
+                  :title="t('object.dupDismissHint')"
+                  @click="dismissDupPair(p)"
+                >
+                  {{ t('object.dupDismiss') }}
+                </button>
               </div>
             </li>
           </ul>
@@ -230,6 +248,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   findObjectDuplicates,
+  dismissObjectDuplicate,
   linkObjectsAmong,
   linkSameAs,
   mergeObjects,
@@ -237,6 +256,7 @@ import {
   seedObjectLinksBatch,
   type OntologyObject,
 } from '@/api/objects';
+import { createTask, listSopTemplates } from '@/api/tasks';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { useSelectedObjectStore } from '@/stores/selectedObject';
 import { useSelectionSetStore } from '@/stores/selectionSet';
@@ -244,7 +264,9 @@ import { useAreasStore } from '@/stores/areas';
 import { useGeoAnalysisStore } from '@/stores/geoAnalysis';
 import { ontologyAreaId } from '@/utils/ontologyArea';
 import { useInvestigationStore } from '@/stores/investigation';
+import { useTasksUiStore } from '@/stores/tasksUi';
 import { useI18n } from '@/composables/useI18n';
+import { dismissDuplicatePair, isDuplicateDismissed } from '@/utils/duplicateDismissals';
 
 const props = defineProps<{ open: boolean; overlaysOpen?: boolean }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
@@ -255,6 +277,7 @@ const selectionSet = useSelectionSetStore();
 const investigation = useInvestigationStore();
 const areas = useAreasStore();
 const geo = useGeoAnalysisStore();
+const tasksUi = useTasksUiStore();
 
 function typeLabel(type: string) {
   void locale.value;
@@ -364,6 +387,7 @@ const facetStatuses = ref<{ status: string; count: number }[]>([]);
 const loading = ref(false);
 const error = ref('');
 const pinBusy = ref(false);
+const taskBusy = ref(false);
 const linkBusy = ref(false);
 const mergeBusy = ref(false);
 const linkMenuOpen = ref(false);
@@ -568,6 +592,41 @@ async function pinAll() {
   }
 }
 
+async function createTasksForSelection() {
+  if (!selectionSet.items.length || taskBusy.value) return;
+  taskBusy.value = true;
+  try {
+    await investigation.ensureActive();
+    let sopId = '';
+    try {
+      const res = await listSopTemplates();
+      const tpls = res.data?.data || [];
+      sopId = (tpls.find((x) => x.isDefault) || tpls[0])?.id || '';
+    } catch {
+      /* optional */
+    }
+    let n = 0;
+    const rows = selectionSet.items.slice(0, 25);
+    for (const row of rows) {
+      await createTask({
+        title: `Review ${row.type}: ${row.name || row.id.slice(0, 8)}`,
+        objectId: row.id,
+        investigationId: investigation.active?.id || undefined,
+        notes: 'Batch-created from Object Explorer',
+        sopTemplateId: sopId || undefined,
+      });
+      n += 1;
+    }
+    tasksUi.openPanel();
+    void tasksUi.refresh();
+    flash(t('explorer.taskOk').replace('{n}', String(n)));
+  } catch (e: any) {
+    flash(e?.response?.data?.message || e?.message || t('explorer.taskFail'), true);
+  } finally {
+    taskBusy.value = false;
+  }
+}
+
 async function seedLinks() {
   if (!selectionSet.items.length || linkBusy.value) return;
   linkBusy.value = true;
@@ -626,6 +685,7 @@ async function scanDuplicates() {
         const res = await findObjectDuplicates(item.id, 40);
         for (const d of res.data?.data || []) {
           if (!idSet.has(d.id) || d.id === item.id) continue;
+          if (isDuplicateDismissed(item.id, d.id)) continue;
           const key = [item.id, d.id].sort().join('|');
           if (found.has(key)) continue;
           const peer = byId.get(d.id);
@@ -669,6 +729,17 @@ async function sameAsPair(p: DupPair) {
   }
 }
 
+async function dismissDupPair(p: DupPair) {
+  dismissDuplicatePair(p.a.id, p.b.id);
+  dupPairs.value = dupPairs.value.filter((x) => x.key !== p.key);
+  flash(t('object.dupDismissOk'));
+  try {
+    await dismissObjectDuplicate(p.a.id, p.b.id);
+  } catch {
+    /* local dismiss still applies */
+  }
+}
+
 function askMergePair(p: DupPair) {
   const winnerId = mergeWinnerId.value || p.a.id;
   const loserId = winnerId === p.a.id ? p.b.id : winnerId === p.b.id ? p.a.id : p.b.id;
@@ -706,6 +777,7 @@ async function confirmMerge() {
   mergeBusy.value = true;
   let moved = 0;
   let merged = 0;
+  let aliasConflicts = 0;
   try {
     for (const loserId of pending.loserIds) {
       if (loserId === pending.winnerId) continue;
@@ -719,6 +791,7 @@ async function confirmMerge() {
             (m.links || 0) +
             (m.tasks || 0) +
             (m.pins || 0);
+          aliasConflicts += m.aliasConflicts || 0;
         }
         merged += 1;
         selectionSet.remove(loserId);
@@ -730,7 +803,11 @@ async function confirmMerge() {
       (p) => !pending.loserIds.includes(p.a.id) && !pending.loserIds.includes(p.b.id)
     );
     if (merged) {
-      flash(t('explorer.mergeOk').replace('{n}', String(merged)).replace('{m}', String(moved)));
+      let msg = t('explorer.mergeOk').replace('{n}', String(merged)).replace('{m}', String(moved));
+      if (aliasConflicts) {
+        msg += ` · ${t('object.mergeAliasConflicts').replace('{n}', String(aliasConflicts))}`;
+      }
+      flash(msg);
       selected.openById(pending.winnerId);
       void reload();
     }

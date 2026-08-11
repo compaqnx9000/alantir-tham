@@ -139,7 +139,7 @@ export async function buildOntologyGraph(
   return { nodes, edges };
 }
 
-const DEFAULT_REL_TYPES = ['near', 'located_in', 'detected_near'];
+const DEFAULT_REL_TYPES = ['near', 'located_in', 'detected_near', 'bound_for', 'related_alert'];
 
 /**
  * Ego subgraph around one ontology object (BFS).

@@ -9,6 +9,7 @@ import AlertCenter from '@/views/AlertCenter.vue';
 import AIAnalysis from '@/views/AIAnalysis.vue';
 import GraphView from '@/views/GraphView.vue';
 import AuditLogView from '@/views/AuditLogView.vue';
+import DutyDesk from '@/views/DutyDesk.vue';
 
 const routes = [
   {
@@ -41,6 +42,12 @@ const routes = [
         name: 'Alerts',
         component: AlertCenter,
         meta: { titleKey: 'page.alerts' },
+      },
+      {
+        path: 'duty',
+        name: 'Duty',
+        component: DutyDesk,
+        meta: { titleKey: 'page.duty' },
       },
       {
         path: 'ai',

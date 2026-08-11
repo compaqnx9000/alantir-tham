@@ -356,6 +356,51 @@
 
       <div class="section">
         <div class="sec-label row-between">
+          <span>{{ t('object.secNearby') }} ({{ nearbyRows.length }})</span>
+          <button
+            type="button"
+            class="linkish"
+            :disabled="nearbyBusy || !detail.object.id"
+            @click="loadNearby(true)"
+          >
+            {{ nearbyBusy ? t('object.nearbyLoading') : t('object.nearbyRefresh') }}
+          </button>
+        </div>
+        <div v-if="nearbyErr" class="seed-msg err">{{ nearbyErr }}</div>
+        <div v-else-if="!nearbyRows.length && !nearbyBusy" class="muted">{{ t('object.noNearby') }}</div>
+        <div v-for="n in nearbyRows" :key="n.id" class="nearby-row">
+          <button
+            type="button"
+            class="link-row nearby-main"
+            @click="emit('navigate', n.id, n.name)"
+          >
+            <span class="other-type gotham-mono">{{ typeLabel(n.type) }}</span>
+            <span class="other-name" :title="n.name || n.id">{{ n.name || n.id.slice(0, 8) }}</span>
+            <span class="link-prov gotham-mono">{{ fmtDist(n.distanceMeters) }}</span>
+          </button>
+          <div class="nearby-acts">
+            <button
+              type="button"
+              class="ghost tiny"
+              :disabled="nearbyActBusy === n.id"
+              @click="pinNearby(n)"
+            >
+              {{ t('object.pinInvestigation') }}
+            </button>
+            <button
+              type="button"
+              class="ghost tiny"
+              :disabled="nearbyActBusy === n.id"
+              @click="taskNearby(n)"
+            >
+              {{ t('object.createTask') }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="sec-label row-between">
           <span>{{ t('object.secLinks') }} ({{ otherLinkRows.length }})</span>
           <button
             type="button"
@@ -504,6 +549,22 @@
           >
             {{ aiBriefBusy ? t('object.aiBriefRunning') : t('object.aiBrief') }}
           </button>
+          <button
+            type="button"
+            class="act"
+            :disabled="aiBriefBusy || !detail.object.id"
+            @click="runObjectExplain"
+          >
+            {{ t('object.aiExplain') }}
+          </button>
+          <button
+            type="button"
+            class="act"
+            :disabled="aiBriefBusy || !detail.object.id"
+            @click="runObjectNext"
+          >
+            {{ t('object.aiNext') }}
+          </button>
         </div>
         <div v-if="aiBriefErr" class="ai-err">{{ aiBriefErr }}</div>
         <div v-if="aiBriefAnswer" class="ai-answer gotham-mono">{{ aiBriefAnswer }}</div>
@@ -554,13 +615,16 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useRightDockStore } from '@/stores/rightDock';
 import {
+  findNearbyByObjectId,
   findObjectDuplicates,
+  dismissObjectDuplicate,
   getObject,
   getObjectByAlias,
   linkSameAs,
   mergeObjects,
   seedObjectLinks,
   type DuplicateCandidate,
+  type NearbyObject,
   type ObjectDetail,
   type ObjectLink,
 } from '@/api/objects';
@@ -843,6 +907,17 @@ const seedErr = ref(false);
 /** Throttle auto densify per object id (ms). */
 const seededAt = new Map<string, number>();
 const SEED_TTL_MS = 10 * 60 * 1000;
+const nearbyRows = ref<NearbyObject[]>([]);
+const nearbyBusy = ref(false);
+const nearbyErr = ref('');
+const nearbyActBusy = ref('');
+const nearbyLoadedFor = ref('');
+
+function fmtDist(m: number) {
+  if (!Number.isFinite(m)) return '—';
+  if (m >= 1000) return `${(m / 1000).toFixed(1)} km`;
+  return `${Math.round(m)} m`;
+}
 
 const mergeConfirmMsg = computed(() => {
   void locale.value;
@@ -1220,16 +1295,80 @@ async function createTaskForObject() {
     await createTask({
       title,
       objectId: obj.id,
+      investigationId: investigation.active?.id || undefined,
       notes: `Created from Object Panel`,
       sopTemplateId: createSopTemplateId.value || undefined,
     });
     await loadTasksFor(obj.id);
     actionMsg.value = t('object.taskCreated');
+    tasksUi.openPanel();
+    void tasksUi.refresh();
   } catch (e: any) {
     actionErr.value = true;
     actionMsg.value = e?.response?.data?.message || e?.message || t('object.taskFailed');
   } finally {
     taskBusy.value = false;
+  }
+}
+
+async function loadNearby(force = false) {
+  const oid = detail.value?.object?.id;
+  if (!oid || nearbyBusy.value) return;
+  if (!force && nearbyLoadedFor.value === oid && nearbyRows.value.length) return;
+  nearbyBusy.value = true;
+  nearbyErr.value = '';
+  try {
+    const res = await findNearbyByObjectId(oid, { radius: 80000, limit: 16 });
+    nearbyRows.value = res.data?.data || [];
+    nearbyLoadedFor.value = oid;
+  } catch (e: any) {
+    nearbyRows.value = [];
+    nearbyErr.value = e?.response?.data?.message || e?.message || t('object.nearbyFail');
+  } finally {
+    nearbyBusy.value = false;
+  }
+}
+
+async function pinNearby(n: NearbyObject) {
+  if (!n?.id || nearbyActBusy.value) return;
+  nearbyActBusy.value = n.id;
+  actionMsg.value = '';
+  actionErr.value = false;
+  try {
+    await investigation.ensureActive();
+    const ok = await investigation.pin(n.id);
+    if (!ok) throw new Error(investigation.error || t('object.pinFailed'));
+    actionMsg.value = t('object.nearbyPinned').replace('{name}', n.name || n.id.slice(0, 8));
+  } catch (e: any) {
+    actionErr.value = true;
+    actionMsg.value = e?.message || t('object.pinFailed');
+  } finally {
+    nearbyActBusy.value = '';
+  }
+}
+
+async function taskNearby(n: NearbyObject) {
+  if (!n?.id || nearbyActBusy.value) return;
+  nearbyActBusy.value = n.id;
+  actionMsg.value = '';
+  actionErr.value = false;
+  try {
+    await ensureSopTemplates();
+    await createTask({
+      title: `Review ${n.type}: ${n.name || n.id.slice(0, 8)}`,
+      objectId: n.id,
+      investigationId: investigation.active?.id || undefined,
+      notes: `Created from nearby of ${detail.value?.object?.name || detail.value?.object?.id || ''}`,
+      sopTemplateId: createSopTemplateId.value || undefined,
+    });
+    actionMsg.value = t('object.taskCreated');
+    tasksUi.openPanel();
+    void tasksUi.refresh();
+  } catch (e: any) {
+    actionErr.value = true;
+    actionMsg.value = e?.response?.data?.message || e?.message || t('object.taskFailed');
+  } finally {
+    nearbyActBusy.value = '';
   }
 }
 
@@ -1431,17 +1570,60 @@ async function runObjectBrief() {
   }
 }
 
-function askSuggested(q: string) {
+async function runObjectExplain() {
   const obj = detail.value?.object;
-  if (!obj?.id || !q.trim()) return;
-  ai.askAboutObject(
-    {
-      id: obj.id,
-      label: obj.name || obj.id.slice(0, 8),
-      type: obj.type,
-    },
-    q.trim()
-  );
+  if (!obj?.id || aiBriefBusy.value) return;
+  aiBriefBusy.value = true;
+  aiBriefErr.value = '';
+  aiBriefAnswer.value = '';
+  try {
+    const { data } = await aiApi.askObjectExplain(obj.id);
+    aiBriefAnswer.value = data.answer || '';
+    aiBriefCitations.value = Array.isArray(data.citations) ? data.citations : [];
+    aiBriefSuggested.value = Array.isArray(data.suggested) ? data.suggested : [];
+  } catch (e: any) {
+    aiBriefErr.value =
+      e?.response?.data?.message || e?.message || t('object.aiBriefFail');
+  } finally {
+    aiBriefBusy.value = false;
+  }
+}
+
+async function runObjectNext() {
+  const obj = detail.value?.object;
+  if (!obj?.id || aiBriefBusy.value) return;
+  aiBriefBusy.value = true;
+  aiBriefErr.value = '';
+  aiBriefAnswer.value = '';
+  try {
+    const { data } = await aiApi.askObjectNextSteps(obj.id);
+    aiBriefAnswer.value = data.answer || '';
+    aiBriefCitations.value = Array.isArray(data.citations) ? data.citations : [];
+    aiBriefSuggested.value = Array.isArray(data.suggested) ? data.suggested : [];
+  } catch (e: any) {
+    aiBriefErr.value =
+      e?.response?.data?.message || e?.message || t('object.aiBriefFail');
+  } finally {
+    aiBriefBusy.value = false;
+  }
+}
+
+async function askSuggested(q: string) {
+  const obj = detail.value?.object;
+  if (!obj?.id || !q.trim() || aiBriefBusy.value) return;
+  aiBriefBusy.value = true;
+  aiBriefErr.value = '';
+  try {
+    const { data } = await aiApi.ask(q.trim(), { objectId: obj.id, timeoutMs: 60_000 });
+    aiBriefAnswer.value = data.answer || '';
+    aiBriefCitations.value = Array.isArray(data.citations) ? data.citations : [];
+    aiBriefSuggested.value = Array.isArray(data.suggested) ? data.suggested : [];
+  } catch (e: any) {
+    aiBriefErr.value =
+      e?.response?.data?.message || e?.message || t('object.aiBriefFail');
+  } finally {
+    aiBriefBusy.value = false;
+  }
 }
 
 async function findDuplicates() {
@@ -1463,13 +1645,18 @@ async function findDuplicates() {
   }
 }
 
-function dismissDuplicate(d: DuplicateCandidate) {
+async function dismissDuplicate(d: DuplicateCandidate) {
   const objectId = detail.value?.object?.id;
   if (!objectId || !d?.id) return;
   dismissDuplicatePair(objectId, d.id);
   duplicates.value = duplicates.value.filter((x) => x.id !== d.id);
   actionErr.value = false;
   actionMsg.value = t('object.dupDismissOk');
+  try {
+    await dismissObjectDuplicate(objectId, d.id);
+  } catch {
+    /* local dismiss still applies */
+  }
 }
 
 function askMerge(d: DuplicateCandidate) {
@@ -1512,10 +1699,14 @@ async function doMerge() {
   try {
     const res = await mergeObjects(winnerId, loser.id);
     const moved = res.data?.data?.moved;
-    actionMsg.value = t('object.mergeOk').replace(
+    const base = t('object.mergeOk').replace(
       '{n}',
       String((moved?.aliases || 0) + (moved?.observations || 0) + (moved?.links || 0))
     );
+    const conflicts = moved?.aliasConflicts || 0;
+    actionMsg.value = conflicts
+      ? `${base} · ${t('object.mergeAliasConflicts').replace('{n}', String(conflicts))}`
+      : base;
     duplicates.value = duplicates.value.filter((x) => x.id !== loser.id);
     mergeTarget.value = null;
     await load();
@@ -1687,6 +1878,13 @@ async function load(opts?: { soft?: boolean }) {
       // Lazy densify vicinity edges when opening an object (throttled).
       if (!soft && !missionClock.isScrubbing) {
         void densifyLinks(false);
+        // Facilities / areas: also show a read-only nearby list for one-click pin/task.
+        if (type === 'facility' || type === 'area' || type === 'place') {
+          void loadNearby(false);
+        } else {
+          nearbyRows.value = [];
+          nearbyLoadedFor.value = '';
+        }
       }
     }
   } catch (err: any) {
@@ -2255,6 +2453,37 @@ watch(
 
 .seed-msg.err {
   color: #c45c4a;
+}
+
+.nearby-row {
+  margin-bottom: 0.35rem;
+}
+.nearby-main.link-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+}
+.nearby-main .other-type {
+  flex-shrink: 0;
+}
+.nearby-main .other-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nearby-main .link-prov {
+  max-width: none;
+  flex-shrink: 0;
+}
+.nearby-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.15rem 0 0.35rem 0.1rem;
+}
+.nearby-acts .ghost.tiny {
+  font-size: 10px;
+  padding: 0.15rem 0.35rem;
 }
 
 .muted {

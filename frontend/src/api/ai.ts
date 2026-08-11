@@ -1,6 +1,10 @@
 import client from './client';
 import type { AskResult, AnalyzeResult } from '@/types/ai';
-import { OBJECT_BRIEF_QUESTION } from '@/types/ai';
+import {
+  OBJECT_BRIEF_QUESTION,
+  OBJECT_EXPLAIN_QUESTION,
+  OBJECT_NEXT_QUESTION,
+} from '@/types/ai';
 
 export function ask(
   question: string,
@@ -19,6 +23,14 @@ export function ask(
 /** One-click object assessment with citations. */
 export function askObjectBrief(objectId: string) {
   return ask(OBJECT_BRIEF_QUESTION, { objectId, timeoutMs: 90_000 });
+}
+
+export function askObjectExplain(objectId: string) {
+  return ask(OBJECT_EXPLAIN_QUESTION, { objectId, timeoutMs: 60_000 });
+}
+
+export function askObjectNextSteps(objectId: string) {
+  return ask(OBJECT_NEXT_QUESTION, { objectId, timeoutMs: 60_000 });
 }
 
 export function analyze(
@@ -43,4 +55,9 @@ export function analyzeInvestigation(
   question = ''
 ) {
   return analyze('investigation', question, { context, timeoutMs: 90_000 });
+}
+
+/** Review a single COA plan in-panel. */
+export function analyzeCoaReview(context: Record<string, any>, question = '') {
+  return analyze('coa_review', question, { context, timeoutMs: 60_000 });
 }

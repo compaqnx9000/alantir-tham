@@ -113,6 +113,7 @@ router.patch('/:id', async (req: Request, res: Response) => {
       objectId: body.objectId ?? body.object_id,
       investigationId: body.investigationId ?? body.investigation_id,
       sopProgress: body.sopProgress ?? body.sop_progress,
+      priority: body.priority,
     });
     if (!row) return res.status(404).json({ ok: false, message: 'Not found' });
     res.json({ ok: true, data: row });

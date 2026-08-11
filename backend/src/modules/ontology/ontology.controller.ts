@@ -481,11 +481,40 @@ router.get('/:id/duplicates', async (req: Request, res: Response) => {
       return res.status(403).json({ ok: false, message: 'Forbidden: cannot access object' });
     }
     const limit = req.query.limit ? Number(req.query.limit) : 20;
-    const data = await ontology.findDuplicateCandidates(req.params.id, limit);
+    let data = await ontology.findDuplicateCandidates(req.params.id, limit);
+    if (req.user?.id) {
+      const { listDismissedOtherIds } = await import('./dedup-dismiss.service');
+      const dismissed = await listDismissedOtherIds(req.user.id, req.params.id);
+      if (dismissed.size) data = data.filter((d) => !dismissed.has(d.id));
+    }
     res.json({ ok: true, data });
   } catch (err: any) {
     const status = err?.message === 'Object not found' ? 404 : 400;
     res.status(status).json({ ok: false, message: err.message });
+  }
+});
+
+/**
+ * POST /api/objects/:id/duplicates/dismiss
+ * Body: { otherId } — persist “not a duplicate” for this user.
+ */
+router.post('/:id/duplicates/dismiss', async (req: Request, res: Response) => {
+  try {
+    if (!req.user?.id) return res.status(401).json({ ok: false, message: 'Unauthorized' });
+    const otherId = String(req.body?.otherId || req.body?.id || '').trim();
+    if (!otherId) return res.status(400).json({ ok: false, message: 'otherId required' });
+    const { dismissDuplicateSuggestion } = await import('./dedup-dismiss.service');
+    await dismissDuplicateSuggestion(req.user.id, req.params.id, otherId);
+    auditReq(req, {
+      action: 'object.dedup_dismiss',
+      entityType: 'object',
+      entityId: req.params.id,
+      summary: `Dismissed duplicate ${req.params.id.slice(0, 8)} ↔ ${otherId.slice(0, 8)}`,
+      detail: { otherId },
+    });
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, message: err.message });
   }
 });
 

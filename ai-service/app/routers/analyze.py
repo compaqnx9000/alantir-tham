@@ -41,6 +41,11 @@ PROMPTS = {
         '"steps":[{"id":"s1","label":"步骤中文"}]}\n'
         "规则：分数为整数 1–5；steps 3～6 步；方案之间策略差异明显；勿编造未给出的坐标/身份。"
     ),
+    "coa_review": (
+        "你是 COA 参谋。仅依据给定的单个行动方案 JSON（及可选调查上下文），用中文输出：\n"
+        "1) 方案要点；2) 风险与假设；3) 建议下一步（3–5 条短句）。\n"
+        "不超过 250 字；勿编造未给出的事实；不要输出 Markdown 代码围栏。"
+    ),
 }
 
 
@@ -49,12 +54,12 @@ async def analyze(payload: AnalyzeRequest):
     if payload.type not in PROMPTS:
         raise HTTPException(
             status_code=400,
-            detail="type must be summary, anomaly, forecast, report, investigation or coa",
+            detail="type must be summary, anomaly, forecast, report, investigation, coa or coa_review",
         )
 
     llm = ChatOpenAI(
         model=os.getenv("LLM_MODEL", "gpt-3.5-turbo"),
-        temperature=0.2 if payload.type == "coa" else 0,
+        temperature=0.2 if payload.type in ("coa", "coa_review") else 0,
         openai_api_key=os.getenv("OPENAI_API_KEY"),
         openai_api_base=os.getenv("OPENAI_BASE_URL"),
     )
@@ -63,7 +68,7 @@ async def analyze(payload: AnalyzeRequest):
     if payload.question:
         system += f"\n用户额外关注点：{payload.question}"
 
-    if payload.type in ("investigation", "coa"):
+    if payload.type in ("investigation", "coa", "coa_review"):
         if not payload.context or not isinstance(payload.context, dict):
             raise HTTPException(
                 status_code=400, detail=f"{payload.type} analyze requires context"

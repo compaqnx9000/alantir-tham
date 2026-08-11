@@ -50,6 +50,14 @@
             <span class="preset-tag">{{ p.visibility }}</span>
           </button>
           <button
+            type="button"
+            class="preset-del"
+            :title="t('presets.copyLink')"
+            @click="copyViewLink(p.id)"
+          >
+            ↗
+          </button>
+          <button
             v-if="p.myAccess === 'owner'"
             type="button"
             class="preset-del"
@@ -310,8 +318,31 @@ async function saveServer() {
     return;
   }
   presetErr.value = false;
-  presetMsg.value = t('presets.saveOkServer').replace('{name}', row.name);
+  const link = viewPresets.lastShareUrl;
+  presetMsg.value = link
+    ? t('presets.saveOkServerLink').replace('{name}', row.name)
+    : t('presets.saveOkServer').replace('{name}', row.name);
+  if (link) {
+    try {
+      await navigator.clipboard.writeText(link);
+      presetMsg.value = t('presets.copiedLink').replace('{name}', row.name);
+    } catch {
+      /* keep saveOkServerLink */
+    }
+  }
   presetName.value = '';
+}
+
+async function copyViewLink(id: string) {
+  const url = `${window.location.origin}/globe?viewId=${encodeURIComponent(id)}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    presetErr.value = false;
+    presetMsg.value = t('presets.linkCopied');
+  } catch {
+    presetErr.value = true;
+    presetMsg.value = t('presets.linkCopyFail');
+  }
 }
 
 function loadPreset(id: string) {

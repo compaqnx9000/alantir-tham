@@ -9,10 +9,13 @@ import {
 import {
   createSharedView,
   deleteSharedView,
+  getSharedView,
   listSharedViews,
   type SharedView,
   type ViewVisibility,
 } from '@/api/views';
+import { listCoaPlans } from '@/api/coa';
+import { useInvestigationStore } from '@/stores/investigation';
 
 const LS_KEY = 'sa.cop.viewPresets.v1';
 
@@ -46,6 +49,12 @@ function saveLocal(list: ViewPreset[]) {
   }
 }
 
+export function buildViewShareUrl(viewId: string): string {
+  const u = new URL(window.location.origin + '/globe');
+  u.searchParams.set('viewId', viewId);
+  return u.toString();
+}
+
 export const useViewPresetsStore = defineStore('viewPresets', () => {
   const presets = ref<ViewPreset[]>(
     loadLocal().map((p) => ({ ...p, source: 'local' as const }))
@@ -57,6 +66,9 @@ export const useViewPresetsStore = defineStore('viewPresets', () => {
   const lastMsg = ref('');
   const lastErr = ref(false);
   const serverBusy = ref(false);
+  const lastShareUrl = ref('');
+  /** Hint for InvestigationDrawer to expand a COA after view restore. */
+  const pendingCoaPlanId = ref<string | null>(null);
 
   function registerViewer(
     v: any,
@@ -74,9 +86,37 @@ export const useViewPresetsStore = defineStore('viewPresets', () => {
     sceneMode.value = m;
   }
 
+  async function enrichState(base: CopViewState): Promise<CopViewState> {
+    const investigation = useInvestigationStore();
+    const investigationId = investigation.active?.id || null;
+    let coaPlanId: string | null = null;
+    if (investigationId) {
+      try {
+        const res = await listCoaPlans(investigationId);
+        const plans = res.data?.data || [];
+        const preferred =
+          plans.find((p) => p.status === 'selected') ||
+          plans.find((p) => p.status === 'executed') ||
+          null;
+        coaPlanId = preferred?.id || null;
+      } catch {
+        coaPlanId = null;
+      }
+    }
+    return {
+      ...base,
+      investigationId,
+      coaPlanId,
+    };
+  }
+
   function capture(): CopViewState | null {
     if (!viewer.value) return null;
-    return captureCopView(viewer.value, { sceneMode: sceneMode.value });
+    const investigation = useInvestigationStore();
+    return captureCopView(viewer.value, {
+      sceneMode: sceneMode.value,
+      investigationId: investigation.active?.id || null,
+    });
   }
 
   function apply(state: CopViewState | null | undefined, fly = true): boolean {
@@ -92,6 +132,25 @@ export const useViewPresetsStore = defineStore('viewPresets', () => {
     lastErr.value = !ok;
     lastMsg.value = ok ? 'applied' : 'failed';
     return ok;
+  }
+
+  /** Apply camera/layers then optionally open linked investigation + COA hint. */
+  async function applySharedContext(
+    state: CopViewState | null | undefined,
+    fly = true
+  ): Promise<boolean> {
+    const ok = apply(state, fly);
+    if (!ok || !state) return false;
+    pendingCoaPlanId.value = state.coaPlanId || null;
+    const invId = state.investigationId || null;
+    if (invId) {
+      const investigation = useInvestigationStore();
+      if (investigation.active?.id !== invId) {
+        await investigation.switchTo(invId);
+      }
+      investigation.open = true;
+    }
+    return true;
   }
 
   function savePreset(name: string): ViewPreset | null {
@@ -129,20 +188,28 @@ export const useViewPresetsStore = defineStore('viewPresets', () => {
     name: string,
     visibility: ViewVisibility = 'private'
   ): Promise<SharedView | null> {
-    const state = capture();
-    if (!state) {
+    const raw = capture();
+    if (!raw) {
       lastErr.value = true;
       lastMsg.value = 'no viewer';
       return null;
     }
     serverBusy.value = true;
+    lastShareUrl.value = '';
     try {
+      const state = await enrichState(raw);
       const title = String(name || '').trim().slice(0, 80) || `View ${Date.now()}`;
-      const res = await createSharedView({ name: title, state, visibility });
+      const res = await createSharedView({
+        name: title,
+        state,
+        visibility,
+        investigationId: state.investigationId || null,
+      });
       const row = res.data?.data || null;
       await refreshServerViews();
       lastErr.value = !row;
       lastMsg.value = row ? 'saved-server' : 'failed';
+      if (row?.id) lastShareUrl.value = buildViewShareUrl(row.id);
       return row;
     } catch {
       lastErr.value = true;
@@ -173,10 +240,48 @@ export const useViewPresetsStore = defineStore('viewPresets', () => {
 
   function applyPreset(id: string): boolean {
     const local = presets.value.find((p) => p.id === id);
-    if (local) return apply(local.state, true);
+    if (local) {
+      void applySharedContext(local.state, true);
+      return true;
+    }
     const remote = serverViews.value.find((p) => p.id === id);
-    if (remote) return apply(remote.state as CopViewState, true);
+    if (remote) {
+      void applySharedContext(remote.state as CopViewState, true);
+      return true;
+    }
     return false;
+  }
+
+  async function loadSharedViewById(id: string): Promise<boolean> {
+    serverBusy.value = true;
+    try {
+      let state: CopViewState | null = null;
+      const cached = serverViews.value.find((v) => v.id === id);
+      if (cached) {
+        state = cached.state as CopViewState;
+      } else {
+        const res = await getSharedView(id);
+        const row = res.data?.data;
+        if (row) {
+          state = row.state as CopViewState;
+          if (!serverViews.value.some((v) => v.id === row.id)) {
+            serverViews.value = [row, ...serverViews.value];
+          }
+        }
+      }
+      if (!state) {
+        lastErr.value = true;
+        lastMsg.value = 'not-found';
+        return false;
+      }
+      return applySharedContext(state, true);
+    } catch {
+      lastErr.value = true;
+      lastMsg.value = 'failed';
+      return false;
+    } finally {
+      serverBusy.value = false;
+    }
   }
 
   return {
@@ -187,15 +292,19 @@ export const useViewPresetsStore = defineStore('viewPresets', () => {
     lastMsg,
     lastErr,
     serverBusy,
+    lastShareUrl,
+    pendingCoaPlanId,
     registerViewer,
     setSceneModeKey,
     capture,
     apply,
+    applySharedContext,
     savePreset,
     saveServerPreset,
     removePreset,
     removeServerPreset,
     applyPreset,
     refreshServerViews,
+    loadSharedViewById,
   };
 });

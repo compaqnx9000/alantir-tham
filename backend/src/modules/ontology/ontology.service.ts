@@ -916,12 +916,15 @@ export async function ensureFireEvent(input: FireUpsertInput): Promise<string | 
 
 const LOCATED_IN_MIN_MS = 5 * 60 * 1000;
 const lastLocatedInAt = new Map<string, number>();
+const NEAR_FACILITY_MIN_MS = 20 * 60 * 1000;
+const lastNearFacilityAt = new Map<string, number>();
 
 /** Vessel → ops area membership (located_in). */
 export async function linkVesselLocatedIn(
   vesselId: string,
   lng: number,
-  lat: number
+  lat: number,
+  source = 'aisstream'
 ): Promise<number> {
   const now = Date.now();
   const prev = lastLocatedInAt.get(vesselId) || 0;
@@ -942,7 +945,7 @@ export async function linkVesselLocatedIn(
     currentIds.push(areaObjId);
     await upsertObjectLink(vesselId, areaObjId, 'located_in', {
       confidence: 0.9,
-      props: { source: 'aisstream' },
+      props: { source },
     });
   }
 
@@ -969,6 +972,25 @@ export async function linkVesselLocatedIn(
   }
 
   return currentIds.length;
+}
+
+/** Throttled vessel/aircraft → nearby facilities as `near`. */
+export async function linkPlatformNearFacilities(
+  objectId: string,
+  opts?: { radiusMeters?: number; limit?: number; source?: string }
+): Promise<number> {
+  if (!objectId) return 0;
+  const now = Date.now();
+  const prev = lastNearFacilityAt.get(objectId) || 0;
+  if (now - prev < NEAR_FACILITY_MIN_MS) return 0;
+  lastNearFacilityAt.set(objectId, now);
+  return linkNearbyObjects(objectId, {
+    radiusMeters: opts?.radiusMeters ?? 30000,
+    peerTypes: ['facility'],
+    relType: 'near',
+    limit: opts?.limit ?? 5,
+    source: opts?.source || 'platform_near',
+  });
 }
 
 /** Alert as ontology event for related_alert edges. */
@@ -1161,6 +1183,11 @@ export async function upsertVesselFromAis(
     } catch (err: any) {
       console.warn('[ontology] located_in link failed', mmsi, err?.message);
     }
+    try {
+      await linkPlatformNearFacilities(objectId, { source: 'ais_near' });
+    } catch (err: any) {
+      console.warn('[ontology] near facilities failed', mmsi, err?.message);
+    }
 
     // Geo alert engine (enter/leave/dwell/proximity) — best-effort, throttled inside.
     try {
@@ -1317,6 +1344,21 @@ export async function ensureAircraftFromOpensky(
     }
 
     await client.query('COMMIT');
+
+    try {
+      await linkVesselLocatedIn(objectId, input.lng, input.lat, 'opensky');
+    } catch (err: any) {
+      console.warn('[ontology] aircraft located_in failed', icao24, err?.message);
+    }
+    try {
+      await linkPlatformNearFacilities(objectId, {
+        source: 'opensky_near',
+        radiusMeters: 50000,
+      });
+    } catch (err: any) {
+      console.warn('[ontology] aircraft near facilities failed', icao24, err?.message);
+    }
+
     return objectId;
   } catch (err) {
     await client.query('ROLLBACK');
@@ -2299,6 +2341,7 @@ export async function mergeObjects(
   loserId: string;
   moved: {
     aliases: number;
+    aliasConflicts: number;
     observations: number;
     links: number;
     tasks: number;
@@ -2309,7 +2352,14 @@ export async function mergeObjects(
   if (winnerId === loserId) throw new Error('Cannot merge object into itself');
 
   const client = await pool.connect();
-  const moved = { aliases: 0, observations: 0, links: 0, tasks: 0, pins: 0 };
+  const moved = {
+    aliases: 0,
+    aliasConflicts: 0,
+    observations: 0,
+    links: 0,
+    tasks: 0,
+    pins: 0,
+  };
   try {
     await client.query('BEGIN');
 
@@ -2344,6 +2394,7 @@ export async function mergeObjects(
       );
       if (conflict.rows[0]) {
         await client.query(`DELETE FROM object_aliases WHERE id = $1`, [a.id]);
+        moved.aliasConflicts += 1;
       } else {
         await client.query(`UPDATE object_aliases SET object_id = $1 WHERE id = $2`, [
           winnerId,

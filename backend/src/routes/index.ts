@@ -17,12 +17,14 @@ import investigationsRouter from '../modules/investigations/investigations.contr
 import auditRouter from '../modules/audit/audit.controller';
 import viewsRouter from '../modules/views/views.controller';
 import watchlistsRouter from '../modules/watchlists/watchlists.controller';
+import dutyRouter from '../modules/duty/duty.controller';
 
 const router = Router();
 router.use('/auth', authRouter);
 router.use('/audit', auditRouter);
 router.use('/views', viewsRouter);
 router.use('/watchlists', watchlistsRouter);
+router.use('/duty', dutyRouter);
 router.use('/sensors', sensorsRouter);
 router.use('/areas', areasRouter);
 router.use('/iot', iotRouter);

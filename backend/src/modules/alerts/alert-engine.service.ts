@@ -4,6 +4,7 @@ import { createAlert, getAlertDetails } from './alerts.service';
 import { listRules, type AlertRule } from './alert-rules.service';
 import { broadcast } from '../websocket/websocket.service';
 import { recordWatchlistHitsFromAlert } from '../watchlists/watchlists.service';
+import { ensureAlertEvent, upsertObjectLink } from '../ontology/ontology.service';
 
 interface TrackPoint {
   id: string;
@@ -186,6 +187,25 @@ async function emitGeoAlert(opts: {
         lat: opts.lat,
       },
     });
+
+    // Ontology: alert event ↔ subject objects (related_alert).
+    const uniqIds = [...new Set(objectIds.map(String).filter(Boolean))];
+    if (uniqIds.length) {
+      const alertObjId = await ensureAlertEvent({
+        id: alert.id,
+        title: opts.rule.name,
+        description: opts.description,
+        severity: opts.rule.severity,
+      });
+      if (alertObjId) {
+        for (const oid of uniqIds) {
+          await upsertObjectLink(alertObjId, oid, 'related_alert', {
+            confidence: 0.9,
+            props: { source: 'alert_engine', alertId: alert.id },
+          });
+        }
+      }
+    }
   } catch (err: any) {
     console.warn('[alert-engine] watchlist hit failed', err?.message || err);
   }

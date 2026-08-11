@@ -20,6 +20,10 @@ export function listSharedViews() {
   return client.get<{ ok: boolean; data: SharedView[] }>('/views');
 }
 
+export function getSharedView(id: string) {
+  return client.get<{ ok: boolean; data: SharedView }>(`/views/${id}`);
+}
+
 export function createSharedView(body: {
   name: string;
   state: CopViewState | Record<string, any>;

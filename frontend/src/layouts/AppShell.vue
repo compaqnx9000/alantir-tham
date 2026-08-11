@@ -106,6 +106,7 @@ const nav = computed((): NavItem[] => {
     { to: '/globe', code: '01', short: t('nav.globe'), label: t('nav.globeFull'), exact: true },
     { to: '/home', code: '02', short: t('nav.home'), label: t('nav.homeFull') },
     { to: '/alerts', code: '03', short: t('nav.rules'), label: t('nav.rulesFull') },
+    { to: '/duty', code: '03b', short: t('nav.duty'), label: t('nav.dutyFull') },
   ];
   if (canAnalyze) {
     items.push({ to: '/graph', code: '04', short: t('nav.graph'), label: t('nav.graphFull') });

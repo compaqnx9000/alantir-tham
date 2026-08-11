@@ -10,6 +10,8 @@ from app.tools import targets, alerts, iot, objects
 router = APIRouter()
 
 OBJECT_BRIEF_QUESTION = "__object_brief__"
+OBJECT_EXPLAIN_QUESTION = "__object_explain__"
+OBJECT_NEXT_QUESTION = "__object_next__"
 
 
 class AskRequest(BaseModel):
@@ -71,6 +73,13 @@ async def ask(payload: AskRequest):
     is_brief = bool(object_id) and (
         not question or question == OBJECT_BRIEF_QUESTION or question.startswith("对象研判")
     )
+    is_explain = bool(object_id) and (
+        question == OBJECT_EXPLAIN_QUESTION or question.startswith("解释此实体")
+    )
+    is_next = bool(object_id) and (
+        question == OBJECT_NEXT_QUESTION or question.startswith("建议下一步")
+    )
+
     if is_brief:
         question = (
             "请基于上下文对该对象做简短作战/情报研判，输出结构："
@@ -82,6 +91,24 @@ async def ask(payload: AskRequest):
             "这些关联的置信度如何？哪些最值得跟进？",
             "最近观测来源与时间窗口有何含义？",
             "是否建议挂入当前调查并建任务？",
+        ]
+    elif is_explain:
+        question = (
+            "请用中文解释此实体：它是什么、关键属性、当前位置/状态、与其他对象的主要关系。"
+            "不超过 180 字；只依据上下文，勿编造。可用 [obs:…] / [link:…] 引用。"
+        )
+        suggested = [
+            "哪些关联最值得打开？",
+            "是否建议加入调查？",
+        ]
+    elif is_next:
+        question = (
+            "请只输出 3–5 条可执行下一步（处置/核实/关联分析），每条一行短句，"
+            "按优先级排序。不要前言后语。只依据上下文。"
+        )
+        suggested = [
+            "解释此实体的身份与风险",
+            "是否建议创建处置任务？",
         ]
 
     if object_id:

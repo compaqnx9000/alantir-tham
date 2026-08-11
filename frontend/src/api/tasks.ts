@@ -105,6 +105,7 @@ export function updateTask(
     objectId: string | null;
     investigationId: string | null;
     sopProgress: SopStep[];
+    priority: TaskPriority;
   }>
 ) {
   return client.patch<{ ok: boolean; data: Task }>(`/tasks/${id}`, body);

@@ -197,6 +197,14 @@
             <button
               type="button"
               class="ghost tiny"
+              :disabled="coaBusy || coaReviewBusyId === plan.id"
+              @click="reviewCoa(plan)"
+            >
+              {{ coaReviewBusyId === plan.id ? '…' : t('coa.review') }}
+            </button>
+            <button
+              type="button"
+              class="ghost tiny"
               :disabled="coaBusy || plan.status === 'selected' || plan.status === 'executed'"
               @click="selectCoa(plan.id)"
             >
@@ -229,6 +237,7 @@
               {{ t('coa.openLinks') }}
             </button>
           </div>
+          <p v-if="coaReviews[plan.id]" class="coa-review gotham-mono">{{ coaReviews[plan.id] }}</p>
           <div
             v-if="plan.status === 'selected' || plan.status === 'executed' || plan.resultNotes"
             class="coa-result"
@@ -495,6 +504,7 @@ import {
   writeCoaResult,
   type CoaPlan,
 } from '@/api/coa';
+import { analyzeCoaReview } from '@/api/ai';
 import { useAuthStore } from '@/stores/auth';
 import { formatSlaBadgeLabel, taskSlaState } from '@/utils/sla';
 import { isEmptyMapState, type CopViewState } from '@/utils/copView';
@@ -891,6 +901,8 @@ const coaBusy = ref(false);
 const coaErr = ref('');
 const coaExpandedId = ref('');
 const coaResultDrafts = ref<Record<string, string>>({});
+const coaReviews = ref<Record<string, string>>({});
+const coaReviewBusyId = ref('');
 const mapBusy = ref(false);
 const mapMsg = ref('');
 const mapErr = ref(false);
@@ -981,6 +993,36 @@ async function loadCoaPlans() {
 
 function toggleCoaExpand(planId: string) {
   coaExpandedId.value = coaExpandedId.value === planId ? '' : planId;
+}
+
+async function reviewCoa(plan: CoaPlan) {
+  if (!plan?.id || coaReviewBusyId.value) return;
+  coaReviewBusyId.value = plan.id;
+  coaErr.value = '';
+  try {
+    const { data } = await analyzeCoaReview({
+      plan: {
+        id: plan.id,
+        title: plan.title,
+        summary: plan.summary,
+        score: plan.score,
+        steps: plan.steps,
+        status: plan.status,
+        source: plan.source,
+      },
+      investigationId: investigation.active?.id || null,
+      investigationTitle: investigation.active?.title || null,
+    });
+    coaReviews.value = {
+      ...coaReviews.value,
+      [plan.id]: data.result || '',
+    };
+    coaExpandedId.value = plan.id;
+  } catch (e: any) {
+    coaErr.value = e?.response?.data?.message || e?.message || t('coa.reviewFail');
+  } finally {
+    coaReviewBusyId.value = '';
+  }
 }
 
 async function generateCoas(useAi = true) {
@@ -1261,14 +1303,34 @@ watch(
     activityErr.value = '';
     coaErr.value = '';
     coaExpandedId.value = '';
+    coaReviews.value = {};
+    coaReviewBusyId.value = '';
     void loadLinkedTasks();
-    void loadCoaPlans();
+    void loadCoaPlans().then(() => {
+      const pending = viewPresets.pendingCoaPlanId;
+      if (pending && coaPlans.value.some((p) => p.id === pending)) {
+        coaExpandedId.value = pending;
+        viewPresets.pendingCoaPlanId = null;
+      }
+    });
     void loadActivity();
     await loadMembers();
     if (canManageShare.value) await loadShareCandidates();
     else shareCandidates.value = [];
   },
   { immediate: true }
+);
+
+watch(
+  () => viewPresets.pendingCoaPlanId,
+  async (planId) => {
+    if (!planId) return;
+    if (!coaPlans.value.length) await loadCoaPlans();
+    if (coaPlans.value.some((p) => p.id === planId)) {
+      coaExpandedId.value = planId;
+      viewPresets.pendingCoaPlanId = null;
+    }
+  }
 );
 
 watch(
@@ -1973,6 +2035,17 @@ onMounted(async () => {
   font-size: 11px;
   color: #c5cad3;
   line-height: 1.35;
+}
+
+.coa-review {
+  margin: 0.4rem 0 0;
+  padding: 0.4rem 0.45rem;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #d7dde8;
+  white-space: pre-wrap;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .coa-steps {

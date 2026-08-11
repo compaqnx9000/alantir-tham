@@ -705,6 +705,18 @@ watch(
   }
 );
 
+// Shared COP view: /globe?viewId=<uuid>
+watch(
+  () => route.query.viewId,
+  async (id) => {
+    if (typeof id !== 'string' || !id) return;
+    if (!viewer.value) return;
+    const ok = await viewPresets.loadSharedViewById(id);
+    if (ok) stripQueryKey('viewId');
+  },
+  { immediate: true }
+);
+
 /** Restore investigation COP snapshot when switching cases. */
 watch(
   () => investigation.active?.id,
@@ -733,6 +745,12 @@ function onViewerReady(v: any) {
     setSceneMode,
   });
   tryRestoreActiveCaseMap();
+  const viewId = String(route.query.viewId || '');
+  if (viewId) {
+    void viewPresets.loadSharedViewById(viewId).then((ok) => {
+      if (ok) stripQueryKey('viewId');
+    });
+  }
   const onMorphDone = () => syncSceneModeFromViewer();
   v.scene.morphComplete.addEventListener(onMorphDone);
   morphCompleteRemover = () => {

@@ -176,6 +176,10 @@ export function findObjectDuplicates(id: string, limit = 20) {
   });
 }
 
+export function dismissObjectDuplicate(objectId: string, otherId: string) {
+  return client.post<{ ok: boolean }>(`/objects/${objectId}/duplicates/dismiss`, { otherId });
+}
+
 export function linkSameAs(objectId: string, otherId: string) {
   return client.post<{
     ok: boolean;
@@ -228,6 +232,7 @@ export function mergeObjects(winnerId: string, loserId: string) {
       loserId: string;
       moved: {
         aliases: number;
+        aliasConflicts?: number;
         observations: number;
         links: number;
         tasks: number;

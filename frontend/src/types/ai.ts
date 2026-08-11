@@ -35,3 +35,5 @@ export interface AnalyzeResult {
 
 /** Sentinel question for object-scoped briefing (ai-service). */
 export const OBJECT_BRIEF_QUESTION = '__object_brief__';
+export const OBJECT_EXPLAIN_QUESTION = '__object_explain__';
+export const OBJECT_NEXT_QUESTION = '__object_next__';

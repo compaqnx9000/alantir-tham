@@ -19,6 +19,10 @@ export interface CopViewState {
   enabled?: Record<string, boolean>;
   sceneMode?: SceneModeKey;
   camera?: CopCameraState;
+  /** Active investigation to restore when opening a shared view. */
+  investigationId?: string | null;
+  /** Selected / executed COA plan id for the case (optional). */
+  coaPlanId?: string | null;
 }
 
 export function captureCamera(viewer: any): CopCameraState | null {
@@ -42,7 +46,11 @@ export function captureCamera(viewer: any): CopCameraState | null {
 
 export function captureCopView(
   viewer: any,
-  opts?: { sceneMode?: SceneModeKey }
+  opts?: {
+    sceneMode?: SceneModeKey;
+    investigationId?: string | null;
+    coaPlanId?: string | null;
+  }
 ): CopViewState {
   const overlays = useOverlaysStore();
   const enabled: Record<string, boolean> = {};
@@ -56,6 +64,8 @@ export function captureCopView(
     enabled,
     sceneMode: opts?.sceneMode,
     camera: captureCamera(viewer) || undefined,
+    investigationId: opts?.investigationId ?? null,
+    coaPlanId: opts?.coaPlanId ?? null,
   };
 }
 
@@ -116,5 +126,11 @@ export function applyCopView(
 
 export function isEmptyMapState(state: CopViewState | null | undefined): boolean {
   if (!state || state.version !== 1) return true;
-  return !state.camera && !state.enabled && !state.baseMap && !state.sceneMode;
+  return (
+    !state.camera &&
+    !state.enabled &&
+    !state.baseMap &&
+    !state.sceneMode &&
+    !state.investigationId
+  );
 }

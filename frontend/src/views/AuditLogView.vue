@@ -68,6 +68,8 @@ const actionOptions = [
   'alert_rule.delete',
   'object.merge',
   'object.same_as',
+  'object.dedup_dismiss',
+  'duty.handoff',
   'coa.generate',
   'coa.select',
   'coa.assign',
