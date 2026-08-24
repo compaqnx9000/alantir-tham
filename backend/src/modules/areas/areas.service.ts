@@ -62,7 +62,22 @@ export async function createArea(input: CreateAreaInput): Promise<Area> {
     [input.name, input.type, wkt, input.attributes || {}]
   );
   const row = res.rows[0];
-  return { ...row, geojson: JSON.parse(row.geojson) };
+  const area = { ...row, geojson: JSON.parse(row.geojson) };
+  try {
+    const { ensureAreaObject } = await import('../ontology/ontology.service');
+    await ensureAreaObject({ id: area.id, name: area.name, type: area.type });
+    await pool.query(
+      `UPDATE objects o
+       SET geom = a.geom, updated_at = NOW()
+       FROM object_aliases al
+       JOIN areas a ON a.id = al.value::uuid
+       WHERE al.scheme = 'area' AND al.value = $1 AND o.id = al.object_id`,
+      [area.id]
+    );
+  } catch (err: any) {
+    console.warn('[areas] ensureAreaObject failed', err?.message || err);
+  }
+  return area;
 }
 
 export async function updateArea(id: string, input: Partial<CreateAreaInput>): Promise<Area | null> {

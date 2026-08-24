@@ -1,0 +1,15 @@
+[Unit]
+Description=ZeroGLab ops console
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ops-console
+EnvironmentFile=-/opt/ops-console/.env
+ExecStart=/usr/bin/python3 /opt/ops-console/server.py
+Restart=always
+RestartSec=2
+User=root
+
+[Install]
+WantedBy=multi-user.target

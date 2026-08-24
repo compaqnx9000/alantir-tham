@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Alantir · 对标 Palantir Gotham</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #07090c;
+      --bg-elevated: #0d1117;
+      --panel: #0f141c;
+      --border: rgba(232, 226, 210, 0.12);
+      --border-strong: rgba(232, 226, 210, 0.22);
+      --text: #e8e2d2;
+      --text-muted: #8b8790;
+      --text-dim: #5c5863;
+      --accent: #d4a017;
+      --accent-soft: rgba(212, 160, 23, 0.12);
+      --info: #6a8a9e;
+      --success: #5a9e6f;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 1.5rem;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "IBM Plex Sans", "Noto Sans SC", system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--text);
+      background:
+        radial-gradient(900px 480px at 12% -8%, rgba(106, 138, 158, 0.08) 0%, transparent 55%),
+        radial-gradient(700px 420px at 88% 100%, rgba(212, 160, 23, 0.06) 0%, transparent 50%),
+        var(--bg);
+    }
+
+    .layout {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      align-self: flex-start;
+      width: 220px;
+      flex-shrink: 0;
+      height: 100vh;
+      overflow-y: auto;
+      border-right: 1px solid var(--border);
+      background: rgba(10, 14, 20, 0.96);
+      padding: 1.5rem 0 2rem;
+    }
+
+    .sidebar-brand {
+      padding: 0 1.1rem 1rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0.75rem;
+    }
+
+    .sidebar-brand .eyebrow {
+      margin-bottom: 0.35rem;
+    }
+
+    .sidebar-brand h2 {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--text);
+    }
+
+    .sidebar-nav {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .sidebar-nav a {
+      display: block;
+      padding: 0.55rem 1.1rem;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13px;
+      border-left: 2px solid transparent;
+      transition: color 0.15s, background 0.15s, border-color 0.15s;
+    }
+
+    .sidebar-nav a:hover {
+      color: var(--text);
+      background: rgba(212, 160, 23, 0.06);
+    }
+
+    .sidebar-nav a.active {
+      color: var(--accent);
+      border-left-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .sidebar-nav .nav-num {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      margin-right: 0.4rem;
+      color: var(--text-dim);
+    }
+
+    .sidebar-nav a.active .nav-num {
+      color: var(--accent);
+    }
+
+    .main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 2.5rem 1.75rem 4rem;
+    }
+
+    section {
+      margin-bottom: 2.75rem;
+      scroll-margin-top: 1.5rem;
+    }
+
+    header {
+      margin-bottom: 2.5rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .eyebrow {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 0.5rem;
+    }
+
+    h1 {
+      margin: 0 0 0.75rem;
+      font-size: 1.65rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--text-muted);
+      max-width: 760px;
+    }
+
+    h2 {
+      margin: 0 0 0.35rem;
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .sec-num {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.85em;
+      color: var(--accent);
+      margin-right: 0.35rem;
+    }
+
+    .sec-desc {
+      margin: 0 0 1rem;
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    p {
+      margin: 0 0 1rem;
+      color: var(--text-muted);
+    }
+
+    p strong { color: var(--text); font-weight: 600; }
+
+    .hero-figure {
+      margin: 0 0 2.25rem;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      padding: 1rem;
+    }
+
+    .hero-figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      cursor: zoom-in;
+    }
+
+    .hero-figure figcaption {
+      margin-top: 0.75rem;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .figure-hint {
+      margin-top: 0.4rem;
+      font-size: 12px;
+      color: var(--text-dim);
+      font-family: "IBM Plex Mono", monospace;
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      background: rgba(5, 7, 10, 0.88);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+      z-index: 999;
+    }
+
+    .lightbox.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .lightbox-dialog {
+      position: relative;
+      width: min(1400px, 96vw);
+      max-height: 92vh;
+      padding: 0.9rem;
+      border: 1px solid var(--border-strong);
+      background: var(--panel);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    }
+
+    .lightbox-dialog img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(92vh - 1.8rem);
+      margin: 0 auto;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+    }
+
+    .lightbox-close {
+      position: absolute;
+      top: -0.75rem;
+      right: -0.75rem;
+      width: 2rem;
+      height: 2rem;
+      border: 1px solid var(--border-strong);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      margin-bottom: 1.25rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    thead th {
+      text-align: left;
+      padding: 0.65rem 0.85rem;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 0.7rem 0.85rem;
+      vertical-align: top;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+
+    tbody tr:hover td {
+      background: rgba(212, 160, 23, 0.04);
+    }
+
+    td.col-label {
+      color: var(--text);
+      font-weight: 500;
+      min-width: 9rem;
+    }
+
+    td code, .mono {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 0.12rem 0.45rem;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .badge-high {
+      color: var(--success);
+      border-color: rgba(90, 158, 111, 0.35);
+      background: rgba(90, 158, 111, 0.1);
+    }
+
+    .badge-mid-high {
+      color: var(--info);
+      border-color: rgba(106, 138, 158, 0.35);
+      background: rgba(106, 138, 158, 0.1);
+    }
+
+    .badge-mid {
+      color: var(--accent);
+      border-color: rgba(212, 160, 23, 0.35);
+      background: rgba(212, 160, 23, 0.08);
+    }
+
+    .badge-mid-low {
+      color: var(--text-dim);
+      border-color: var(--border);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .callout {
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      padding: 0.85rem 1rem;
+      margin: 1rem 0 1.25rem;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .callout strong { color: var(--text); }
+
+    .diagram {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      line-height: 1.8;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      padding: 1rem 1.15rem;
+      margin: 1rem 0 1.25rem;
+      overflow-x: auto;
+    }
+
+    .diagram .hl { color: var(--accent); }
+
+    ul.compact {
+      margin: 0 0 1rem;
+      padding-left: 1.25rem;
+      color: var(--text-muted);
+    }
+
+    ul.compact li { margin-bottom: 0.35rem; }
+
+    .glossary {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0 0 1.25rem;
+    }
+
+    @media (min-width: 720px) {
+      .glossary { grid-template-columns: 1fr 1fr; }
+    }
+
+    .term-card {
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      padding: 0.85rem 1rem;
+    }
+
+    .term-card dt {
+      margin: 0 0 0.35rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .term-card dt .mono {
+      font-size: 11px;
+      margin-left: 0.35rem;
+      color: var(--accent);
+    }
+
+    .term-card dd {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-dim);
+      font-family: "IBM Plex Mono", monospace;
+    }
+
+    @media (max-width: 900px) {
+      .layout { flex-direction: column; }
+
+      .sidebar {
+        position: relative;
+        width: 100%;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 1rem 0;
+      }
+
+      .sidebar-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        padding: 0 0.75rem;
+      }
+
+      .sidebar-nav a {
+        border-left: none;
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        padding: 0.35rem 0.65rem;
+        font-size: 12px;
+      }
+
+      .sidebar-nav a.active {
+        border-color: rgba(212, 160, 23, 0.45);
+      }
+
+      .wrap {
+        padding: 1.5rem 1.25rem 3rem;
+      }
+    }
+
+    @media (max-width: 640px) {
+      h1 { font-size: 1.35rem; }
+      thead th, tbody td { padding: 0.55rem 0.6rem; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <p class="eyebrow">目录</p>
+        <h2>Alantir · Gotham 对照</h2>
+      </div>
+      <nav aria-label="页面目录">
+        <ul class="sidebar-nav">
+          <li><a href="#opening"><span class="nav-num">开场</span>名字从哪来</a></li>
+          <li><a href="#overview"><span class="nav-num">00</span>技术框架总览</a></li>
+          <li><a href="#sec1"><span class="nav-num">一</span>四大核心平台</a></li>
+          <li><a href="#ontology"><span class="nav-num">1.1</span>本体是什么</a></li>
+          <li><a href="#sec2"><span class="nav-num">二</span>重要方案</a></li>
+          <li><a href="#sec3"><span class="nav-num">三</span>子集辨析</a></li>
+          <li><a href="#sec4"><span class="nav-num">四</span>Alantir 位置</a></li>
+          <li><a href="#sec5"><span class="nav-num">五</span>能力逐项对照</a></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <main class="main">
+  <div class="wrap">
+    <header>
+      <p class="eyebrow">ZeroGLab · Alantir</p>
+      <h1>Alantir 对标 Palantir Gotham</h1>
+      <p class="lead">
+        我做的是 <strong>Alantir</strong>——态势感知与调查 COP，对标 Palantir <strong>Gotham</strong> 的 COP/调查子集。
+        下文先梳理 Palantir 整体产品体系，再说明 Alantir 在其中的位置，以及逐项能力对齐情况。
+      </p>
+    </header>
+
+    <section id="opening">
+      <h2>开场：Palantir 这个名字从哪来</h2>
+      <p class="sec-desc">
+        Palantir 源于托尔金《指环王》里的 <strong>Palantír（帕兰蒂尔）</strong>——远见之石，也常被称作水晶球 / 认知球。
+        持有者可以隔空看见远方；公司借这个隐喻，做的是把分散情报叠成一张可共用的态势图。
+      </p>
+      <figure class="hero-figure">
+        <img
+          class="js-zoom"
+          src="./palantir-seeing-stone.png"
+          alt="Palantir 名字来自指环王水晶球（帕兰蒂尔 / 认知球）示意图"
+        />
+        <figcaption>
+          帕兰蒂尔给「看见」，不自动给「理解」和「正确行动」。Palantir 把这个隐喻做成决策操作系统；
+          Alantir 对标的是其中 Gotham 的 COP / 调查子集。
+        </figcaption>
+        <div class="figure-hint">点击图片可放大预览，按 Esc 关闭。</div>
+      </figure>
+    </section>
+
+    <section id="overview">
+      <h2>技术框架总览</h2>
+      <p class="sec-desc">先看整体架构，再往下看 Palantir 产品体系、Alantir 定位与能力对照。</p>
+      <figure class="hero-figure">
+        <img
+          class="js-zoom"
+          src="./alantir-technical-framework.png"
+          alt="Alantir 技术框架图"
+        />
+        <figcaption>
+          Alantir 技术框架图：前端 COP / Explorer / Investigation / Duty，后端服务，数据层，真实 AI 接入，
+          网络爬虫、第三方 API、IP 池与调度队列的整体关系。
+        </figcaption>
+        <div class="figure-hint">点击图片可放大预览，按 Esc 关闭。</div>
+      </figure>
+    </section>
+
+    <!-- 一 -->
+    <section id="sec1">
+      <h2><span class="sec-num">一</span>四大核心平台（官方主产品）</h2>
+      <p class="sec-desc">Palantir 官方架构：AIP + Foundry + Apollo，Gotham 为防务/情报应用层。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>产品</th>
+              <th>一句话</th>
+              <th>主要给谁用</th>
+              <th>主要干什么</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="col-label"><strong>Gotham</strong></td>
+              <td>防务/情报的「决策操作系统」</td>
+              <td>军方、情报机构、部分执法/安保</td>
+              <td>多源情报融合、对象调查、关联图谱、地理态势（COP）、告警、案件、目标分析</td>
+            </tr>
+            <tr>
+              <td class="col-label"><strong>Foundry</strong></td>
+              <td>企业的「数据+业务操作系统」</td>
+              <td>制造、能源、航空、供应链、医疗、金融、政府民口</td>
+              <td>把散落数据建成 <strong>Ontology（本体）</strong>，再在上面做分析、工作流、运营闭环（不是单纯 BI）</td>
+            </tr>
+            <tr>
+              <td class="col-label"><strong>AIP</strong><br /><span class="mono">Artificial Intelligence Platform</span></td>
+              <td>生成式 AI / Agent 层</td>
+              <td>政企都有，叠在 Foundry/Gotham 上</td>
+              <td>把大模型接到<strong>私有数据和本体</strong>上：问答、智能体、自动动作、评估与治理（强调不出私网）</td>
+            </tr>
+            <tr>
+              <td class="col-label"><strong>Apollo</strong></td>
+              <td>持续交付 / 部署操作系统</td>
+              <td>所有 Palantir 客户，尤其涉密、断网、前线</td>
+              <td>把 Gotham/Foundry/AIP <strong>部署到任意环境</strong>（云、本地、隔离网、车/舰/边端），并持续升级</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><strong>关系可以记成：</strong></p>
+      <div class="diagram">
+        <span class="hl">Apollo</span> 负责「装到哪、怎么更新」<br />
+        <span class="hl">Foundry</span> 负责「数据、本体、业务逻辑」<br />
+        <span class="hl">Gotham</span> 负责「调查、作战、情报应用」<br />
+        <span class="hl">AIP</span> 负责「在本体上跑 LLM/Agent」
+      </div>
+      <div class="callout">
+        官方也写过：<strong>Gotham 的应用现在会吃 Foundry 管的 Ontology</strong>。
+        所以它们不是四个互不相干的 App，而是一套集成架构。
+      </div>
+    </section>
+
+    <section id="ontology">
+      <h2>本体是什么 <span class="mono">Ontology</span></h2>
+      <p class="sec-desc">
+        Palantir 的本体不是单纯数据库表，也不是单纯知识图谱：它把多源数据收成「可计算的现实对象」，
+        对象之间有关系，还能挂权限、审计，并写回任务/告警。
+      </p>
+      <figure class="hero-figure">
+        <img
+          class="js-zoom"
+          src="./alantir-ontology-explainer.png"
+          alt="Palantir 本体 Ontology 示意图：对象关系与知识图谱对比"
+        />
+        <figcaption>
+          没有本体时只有表和字段；知识图谱能看「谁属于谁、谁靠近谁、谁进入区域、谁触发告警、任务处理事件、是否同一实体」；
+          本体在图谱之上再加动作、权限与写回，所以能办事，不只是看关系。
+        </figcaption>
+        <div class="figure-hint">点击图片可放大预览，按 Esc 关闭。</div>
+      </figure>
+    </section>
+
+    <!-- 二 -->
+    <section id="sec2">
+      <h2><span class="sec-num">二</span>建在平台上的重要方案（常被当成「第五个产品」）</h2>
+      <p class="sec-desc">行业/作战方案，基于四大平台之上，不是与 Gotham 平级的第四代产品。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>名称</th>
+              <th>基于什么</th>
+              <th>干什么</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="col-label"><strong>Maven Smart System (MSS)</strong></td>
+              <td>Gotham + AIP</td>
+              <td>战场/目标识别与辅助打击决策（美军、北约等在推的「智能瞄准/态势」方案）</td>
+            </tr>
+            <tr>
+              <td class="col-label"><strong>TITAN</strong> 等战术情报车/站</td>
+              <td>Gotham 体系</td>
+              <td>把情报处理推到前线地面站，不是坐在后方看大屏</td>
+            </tr>
+            <tr>
+              <td class="col-label"><strong>行业套件</strong><br /><span class="mono">供应链 / 制造 / 能源 / 医保欺诈等</span></td>
+              <td>主要是 Foundry + AIP</td>
+              <td>把通用平台做成「工厂排产 / 航司运维 / 疫情物资」这类可落地应用</td>
+            </tr>
+            <tr>
+              <td class="col-label"><strong>AIP Bootcamp / AIPCon 演示应用</strong></td>
+              <td>AIP</td>
+              <td>客户快速（如 5 天）做一个可操作的 AI 工作流，不是独立产品线</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 三 -->
+    <section id="sec3">
+      <h2><span class="sec-num">三</span>容易混的「子集」怎么分</h2>
+      <p class="sec-desc">梳理 Palantir 各名词边界，避免把 Gotham、Foundry、AIP、Apollo、Maven 混为一谈。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>听到的词</th>
+              <th>它其实是</th>
+              <th>不是</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="col-label">Gotham</td>
+              <td><strong>政府/军事调查与作战 COP</strong></td>
+              <td>不是 ERP，不是普通大数据平台</td>
+            </tr>
+            <tr>
+              <td class="col-label">Foundry</td>
+              <td><strong>企业数据运营 + 本体</strong></td>
+              <td>不是 Tableau，不是单纯数据湖</td>
+            </tr>
+            <tr>
+              <td class="col-label">AIP</td>
+              <td><strong>AI 应用层</strong></td>
+              <td>不是 ChatGPT 壳；要绑客户自己的数据和动作</td>
+            </tr>
+            <tr>
+              <td class="col-label">Apollo</td>
+              <td><strong>部署与升级底座</strong></td>
+              <td>不是给分析员点的业务界面</td>
+            </tr>
+            <tr>
+              <td class="col-label">Maven</td>
+              <td><strong>Gotham 上的作战 AI 方案</strong></td>
+              <td>不是与 Gotham 平级的第四代产品</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 四 -->
+    <section id="sec4">
+      <h2><span class="sec-num">四</span>Alantir 在 Palantir 体系中的位置</h2>
+      <p class="sec-desc">
+        Alantir 当前最接近 Gotham 的 COP/调查子集，尚未覆盖 Foundry 数据中台与 Apollo 涉密交付。
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Palantir</th>
+              <th>Alantir 对应</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="col-label"><strong>Gotham</strong></td>
+              <td>
+                <strong>主要对标</strong>：地球 COP、对象调查、图谱、告警、案件、值班、COA
+              </td>
+            </tr>
+            <tr>
+              <td class="col-label">Foundry</td>
+              <td>只有很薄的一层：对象本体、关联、任务写回，没有完整数据工厂</td>
+            </tr>
+            <tr>
+              <td class="col-label">AIP</td>
+              <td>有雏形：对象研判、COA 解读、态势问答；没有 Agent 行动治理</td>
+            </tr>
+            <tr>
+              <td class="col-label">Apollo</td>
+              <td>尚未实现：目前通过脚本部署到云主机</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><strong>Alantir 已贴近 Gotham 的主链路：</strong></p>
+      <ul class="compact">
+        <li>看见（地球 COP）→ 点对象 → 跟关联 → 告警认领 → 钉进案件 → 任务/COA → 简报/审计</li>
+      </ul>
+
+      <p><strong>当前主要缺口：</strong></p>
+      <ul class="compact">
+        <li>密级多租户、百万级对象探索、真传感器与真情报源</li>
+        <li>完整身份消歧流水线、离线战术部署</li>
+      </ul>
+    </section>
+
+    <!-- 五 -->
+    <section id="sec5">
+      <h2><span class="sec-num">五</span>Gotham 能力逐项对照</h2>
+      <p class="sec-desc">
+        Gotham 没有公开的功能清单可以一一对照。下面按分析员实际在 Gotham 里做的事，对照 Alantir 现有能力。
+        对齐程度是「像不像、能不能干活」，不是宣称等价。
+      </p>
+
+      <dl class="glossary">
+        <div class="term-card">
+          <dt>COP <span class="mono">Common Operating Picture · 共用作战图</span></dt>
+          <dd>
+            把船舶、航空、区域、告警、开源情报等多源信息，叠在同一张三维地球/地图上，
+            让指挥员和分析员<strong>看同一张态势图</strong>。Alantir 的地球视图 + 图层叠加，对标的就是 Gotham 的 COP。
+          </dd>
+        </div>
+        <div class="term-card">
+          <dt>COA <span class="mono">Course of Action · 行动方案</span></dt>
+          <dd>
+            针对当前威胁或事件，列出<strong>可选处置路线</strong>（例如加强巡逻、撤离、封控），
+            对比后选定一条并下达任务。Alantir 在调查抽屉里的 COA，就是「研判之后怎么行动」的模块。
+          </dd>
+        </div>
+      </dl>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Gotham 能力（常见叫法）</th>
+              <th>Alantir 对应</th>
+              <th>对齐程度</th>
+              <th>Alantir 现状</th>
+              <th>明显差距</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="col-label">COP / 共用作战图<br /><span class="mono">地球视图 + 叠加层</span></td>
+              <td>地球视图 + 叠加层</td>
+              <td><span class="badge badge-high">高</span></td>
+              <td>三维地球、多图层、区域、航迹、告警、共享视图链接</td>
+              <td>无战术级离线/边缘 COP、无完整图层权限分级</td>
+            </tr>
+            <tr>
+              <td class="col-label">对象中心调查<br /><span class="mono">Object Panel / Explorer</span></td>
+              <td>Object Panel / Explorer</td>
+              <td><span class="badge badge-high">高</span></td>
+              <td>对象详情、观测、关联、周边、钉调查、建任务、AI 研判</td>
+              <td>对象量级、分面探索远小于 Gotham</td>
+            </tr>
+            <tr>
+              <td class="col-label">本体 / Ontology<br /><span class="mono">objects + aliases + links</span></td>
+              <td>objects + aliases + links</td>
+              <td><span class="badge badge-mid-high">中高</span></td>
+              <td>船/机/星/设施/事件/区域、别名、same_as、合并</td>
+              <td>无完整 Foundry 式本体建模器、类型体系较固定</td>
+            </tr>
+            <tr>
+              <td class="col-label">关联分析 / Graph<br /><span class="mono">关联图谱</span></td>
+              <td>关联图谱</td>
+              <td><span class="badge badge-mid-high">中高</span></td>
+              <td>关系图、关系筛选、从 COA/对象下钻</td>
+              <td>无大规模图探索、无复杂路径/社区发现</td>
+            </tr>
+            <tr>
+              <td class="col-label">身份消歧<br /><span class="mono">same_as + 查重合并</span></td>
+              <td>same_as + 查重合并</td>
+              <td><span class="badge badge-mid">中</span></td>
+              <td>查重、软关联、硬合并、忽略候选、别名冲突提示</td>
+              <td>无跨源自动 ER 流水线、无人工审校工作台</td>
+            </tr>
+            <tr>
+              <td class="col-label">告警与规则<br /><span class="mono">告警中心 + 规则引擎</span></td>
+              <td>告警中心 + 规则引擎</td>
+              <td><span class="badge badge-high">高</span></td>
+              <td>区域进入、IoT 阈值、接近、SLA、告警→任务</td>
+              <td>规则语言/回测/版本治理较弱</td>
+            </tr>
+            <tr>
+              <td class="col-label">观察 / Watchlist<br /><span class="mono">观察列表</span></td>
+              <td>观察列表</td>
+              <td><span class="badge badge-mid-high">中高</span></td>
+              <td>对象/区域/规则观察、命中、静音、通知通道</td>
+              <td>无成熟推送运营、邮件/SMTP 未完全落地</td>
+            </tr>
+            <tr>
+              <td class="col-label">调查案件<br /><span class="mono">Investigation</span></td>
+              <td>Investigation</td>
+              <td><span class="badge badge-high">高</span></td>
+              <td>钉选、共享成员、活动流、地图状态、简报导出</td>
+              <td>无完整证据链/报告模板体系</td>
+            </tr>
+            <tr>
+              <td class="col-label">时间轴 / 回放<br /><span class="mono">对象时间轴 + 时间机器</span></td>
+              <td>对象时间轴 + 时间机器</td>
+              <td><span class="badge badge-mid-high">中高</span></td>
+              <td>对象观测回放、船舶 scrub</td>
+              <td>不是全图层统一时间机器</td>
+            </tr>
+            <tr>
+              <td class="col-label">值班 / 工单<br /><span class="mono">值班台 + 任务 + SOP</span></td>
+              <td>值班台 + 任务 + SOP</td>
+              <td><span class="badge badge-mid-high">中高</span></td>
+              <td>SLA 队列、认领、升级、交接笔记、SOP 清单</td>
+              <td>无班次排班、无客户级工单门户</td>
+            </tr>
+            <tr>
+              <td class="col-label">COA 行动方案<br /><span class="mono">调查抽屉 COA</span></td>
+              <td>调查抽屉 COA</td>
+              <td><span class="badge badge-mid">中</span></td>
+              <td>模板/AI 生成、对比、选定、下达、回写、解读</td>
+              <td>Gotham/AIP 级仿真与资源约束几乎没有</td>
+            </tr>
+            <tr>
+              <td class="col-label">AI 助手<br /><span class="mono">对象 AI / 分析页 / 聊天</span></td>
+              <td>对象 AI / 分析页 / 聊天</td>
+              <td><span class="badge badge-mid">中</span></td>
+              <td>对象研判、解释、下一步、COA 解读、态势摘要</td>
+              <td>强依赖 key；无受控 Agent 行动闭环</td>
+            </tr>
+            <tr>
+              <td class="col-label">搜索<br /><span class="mono">顶栏对象搜索 + Explorer</span></td>
+              <td>顶栏对象搜索 + Explorer</td>
+              <td><span class="badge badge-mid">中</span></td>
+              <td>名称/MMSI/ICAO/NORAD、类型直方图、框选</td>
+              <td>无全域跨文档/跨源语义搜索</td>
+            </tr>
+            <tr>
+              <td class="col-label">共享视图<br /><span class="mono">服务器预设 + 分享链接</span></td>
+              <td>服务器预设 + 分享链接</td>
+              <td><span class="badge badge-mid-high">中高</span></td>
+              <td>图层+相机+调查+COA 可分享</td>
+              <td>无细粒度「谁能看哪一层」</td>
+            </tr>
+            <tr>
+              <td class="col-label">权限与审计<br /><span class="mono">RBAC + 审计日志</span></td>
+              <td>RBAC + 审计日志</td>
+              <td><span class="badge badge-mid">中</span></td>
+              <td>登录、权限点、COA/观察/合并/交接进审计</td>
+              <td>无密级多租户、无对象级 ACL 全覆盖</td>
+            </tr>
+            <tr>
+              <td class="col-label">地理围栏 / 区域<br /><span class="mono">区域管理</span></td>
+              <td>区域管理</td>
+              <td><span class="badge badge-mid-high">中高</span></td>
+              <td>AOI/禁飞/任务区、地球叠加、二维 OSM 预览</td>
+              <td>无绘制工具链、无地形/通视分析</td>
+            </tr>
+            <tr>
+              <td class="col-label">传感器 / 遥测<br /><span class="mono">TELEMETRY / IoT</span></td>
+              <td>TELEMETRY / IoT</td>
+              <td><span class="badge badge-mid-low">中低</span></td>
+              <td>实时馈送、定位、规则可消费</td>
+              <td>多为演示数据，未接真实传感器网</td>
+            </tr>
+            <tr>
+              <td class="col-label">开源情报叠图<br /><span class="mono">OSINT / FIRMS 等图层</span></td>
+              <td>OSINT / FIRMS 等图层</td>
+              <td><span class="badge badge-mid">中</span></td>
+              <td>冲突事件、火点等开源层</td>
+              <td>无完整 OSINT 采集与可信度工作流</td>
+            </tr>
+            <tr>
+              <td class="col-label">演练 / 想定注入<br /><span class="mono">DRC 10 分钟想定</span></td>
+              <td>DRC 10 分钟想定</td>
+              <td><span class="badge badge-mid">中</span></td>
+              <td>多征兆告警/航迹/IoT 注入</td>
+              <td>属于演示能力，不是 Gotham 核心产品</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">
+        <strong>定位：</strong>Alantir 对标 Gotham 的 COP/调查子集，不宣称等价于整套 Palantir
+        （Foundry 数据中台、AIP 智能体、Apollo 涉密交付均不在当前范围内）。
+      </div>
+    </section>
+
+    <footer>
+      Alantir · 对标 Palantir Gotham · ZeroGLab · 静态文档
+    </footer>
+  </div>
+    </main>
+  </div>
+
+  <div class="lightbox" id="imageLightbox" aria-hidden="true">
+    <div class="lightbox-dialog">
+      <button class="lightbox-close" id="imageLightboxClose" aria-label="关闭预览">×</button>
+      <img id="imageLightboxImg" src="./alantir-technical-framework.png" alt="放大预览" />
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const links = document.querySelectorAll('.sidebar-nav a');
+      const sections = Array.from(links).map((a) => document.querySelector(a.getAttribute('href')));
+
+      function setActive() {
+        let current = sections[0];
+        const offset = 80;
+        for (const sec of sections) {
+          if (sec && sec.getBoundingClientRect().top <= offset) current = sec;
+        }
+        links.forEach((a) => {
+          a.classList.toggle('active', a.getAttribute('href') === '#' + current.id);
+        });
+      }
+
+      window.addEventListener('scroll', setActive, { passive: true });
+      setActive();
+    })();
+
+    (function () {
+      const triggers = document.querySelectorAll('.js-zoom');
+      const lightbox = document.getElementById('imageLightbox');
+      const closeBtn = document.getElementById('imageLightboxClose');
+      const lightboxImg = document.getElementById('imageLightboxImg');
+
+      if (!triggers.length || !lightbox || !closeBtn || !lightboxImg) return;
+
+      function openLightbox(src, alt) {
+        lightboxImg.src = src;
+        lightboxImg.alt = alt || '放大预览';
+        lightbox.classList.add('open');
+        lightbox.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+      }
+
+      function closeLightbox() {
+        lightbox.classList.remove('open');
+        lightbox.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+      }
+
+      triggers.forEach(function (img) {
+        img.addEventListener('click', function () {
+          openLightbox(img.getAttribute('src'), img.getAttribute('alt'));
+        });
+      });
+      closeBtn.addEventListener('click', closeLightbox);
+      lightbox.addEventListener('click', function (event) {
+        if (event.target === lightbox) closeLightbox();
+      });
+      window.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && lightbox.classList.contains('open')) closeLightbox();
+      });
+    })();
+  </script>
+</body>
+</html>

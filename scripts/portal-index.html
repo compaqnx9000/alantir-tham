@@ -13,6 +13,7 @@
         --line: #1e2a38;
         --a: #5ec8ff;
         --b: #c9a227;
+        --c: #6ee7b7;
       }
       * { box-sizing: border-box; }
       body {
@@ -40,11 +41,15 @@
         text-transform: uppercase;
         font-weight: 600;
       }
-      p {
-        margin: 0 0 1.5rem;
+      .ornament {
+        margin: 0.55rem 0 1.5rem;
         color: var(--muted);
-        font-size: 0.92rem;
-        line-height: 1.5;
+        font-family: "Consolas", "Lucida Console", ui-monospace, monospace;
+        font-size: 0.88rem;
+        letter-spacing: 0.28em;
+        line-height: 1.6;
+        text-align: left;
+        user-select: none;
       }
       a {
         display: block;
@@ -60,6 +65,10 @@
       a.alantir:hover { border-color: var(--a); }
       a.moon { border-color: color-mix(in srgb, var(--b) 45%, var(--line)); }
       a.moon:hover { border-color: var(--b); }
+      a.scatter { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); }
+      a.scatter:hover { border-color: var(--c); }
+      a.work { border-color: color-mix(in srgb, #a78bfa 45%, var(--line)); }
+      a.work:hover { border-color: #a78bfa; }
       .kicker {
         display: block;
         font-size: 0.72rem;
@@ -75,16 +84,26 @@
   <body>
     <main>
       <h1>ZeroGLab</h1>
-      <p>选择要打开的应用。两者路径独立，互不影响。</p>
+      <div class="ornament" aria-hidden="true">♣ ♦ ♠ ♥ ♦ ♠ ♦ ♣</div>
       <a class="alantir" href="/alantir/">
         <span class="kicker">Situation awareness</span>
         <span class="title">Alantir THAM</span>
         <span class="path">/alantir/</span>
       </a>
       <a class="moon" href="/moon/">
-        <span class="kicker">Earth–Moon</span>
-        <span class="title">ORBITAL OBSERVER</span>
+        <span class="kicker">Cislunar</span>
+        <span class="title">地月空间任务姿态测量控制数字仿真系统</span>
         <span class="path">/moon/</span>
+      </a>
+      <a class="scatter" href="/scatter/">
+        <span class="kicker">ScatterPlan</span>
+        <span class="title">散射通信规划系统</span>
+        <span class="path">/scatter/</span>
+      </a>
+      <a class="work" href="/work/">
+        <span class="kicker">Portfolio</span>
+        <span class="title">ALAN.DEV</span>
+        <span class="path">/work/</span>
       </a>
     </main>
   </body>

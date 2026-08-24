@@ -12,6 +12,7 @@ frontend/public/Workers
 frontend/public/ThirdParty
 .venv
 __pycache__/
+.local-run/
 .cursor/
 *.pem
 backend/.env
@@ -20,6 +21,10 @@ ai-service/.env
 # Local Aliyun deploy helpers (contain host credentials — do not commit)
 scripts/_deploy_*_aliyun*.py
 scripts/_deploy_alantir_update.py
+scripts/_deploy_ops_console.py
+scripts/_inspect_cloud_services.py
+scripts/_sync_areas_cloud.py
+scripts/_dedupe_cloud_areas.py
 scripts/_fix_opensky_nginx.py
 scripts/_install_pg_postgis_aliyun.py
 scripts/_migrate_aliyun.py
